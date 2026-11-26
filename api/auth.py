@@ -5,7 +5,14 @@ from datetime import datetime, timedelta
 import jwt
 import os
 
-SECRET_KEY = os.getenv("JWT_SECRET", "supersecret")
+from dotenv import load_dotenv
+
+load_dotenv()  # le .env local doit être lu avant le secret
+
+SECRET_KEY = os.getenv("JWT_SECRET", "")
+if not SECRET_KEY or SECRET_KEY == "supersecret":
+    # Pas de secret par défaut : un secret connu permettrait de forger des jetons.
+    raise RuntimeError("JWT_SECRET doit être défini avec une valeur secrète aléatoire")
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24  # 24 hours
 REFRESH_TOKEN_EXPIRE_DAYS = 7

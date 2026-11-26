@@ -15,6 +15,7 @@ sys.path.append(str(ROOT))
 # The app creates inputs/, outputs/ and a local database in the working directory.
 os.chdir(tempfile.mkdtemp())
 os.environ.pop("DATABASE_URL", None)
+os.environ.setdefault("JWT_SECRET", "secret-de-test-" + "x" * 32)
 
 from fastapi.testclient import TestClient
 
