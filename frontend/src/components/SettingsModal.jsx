@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../services/api';
 import { clearTokens } from '../utils/auth';
-import { Mic, MessageCircle, Monitor, User, Download, Trash2, AlertTriangle, Check, X } from 'lucide-react';
+import ApiKeysPanel from './ApiKeysPanel';
+import { Mic, MessageCircle, Monitor, User, KeyRound, Download, Trash2, AlertTriangle, Check, X } from 'lucide-react';
 
 const TABS = [
     { id: 'transcription', label: 'Transcription', icon: Mic },
     { id: 'ai', label: 'Chat IA', icon: MessageCircle },
     { id: 'display', label: 'Affichage', icon: Monitor },
+    { id: 'api', label: 'Accès API', icon: KeyRound },
     { id: 'account', label: 'Compte', icon: User },
 ];
 
@@ -351,6 +353,9 @@ const SettingsModal = ({ isOpen, onClose, onSettingsChange }) => {
                                 </div>
                             )}
 
+                            {/* API keys Tab */}
+                            {activeTab === 'api' && <ApiKeysPanel />}
+
                             {/* Account Tab */}
                             {activeTab === 'account' && (
                                 <div className="space-y-8">
@@ -419,7 +424,7 @@ const SettingsModal = ({ isOpen, onClose, onSettingsChange }) => {
                 </div>
 
                 {/* Footer */}
-                {activeTab !== 'account' && (
+                {activeTab !== 'account' && activeTab !== 'api' && (
                     <div className="flex justify-end gap-3 p-6 border-t border-gray-200 dark:border-gray-700">
                         <button
                             onClick={onClose}
