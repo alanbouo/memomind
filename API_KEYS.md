@@ -26,3 +26,32 @@ curl -H "Authorization: Bearer mm_..." "https://<api>/v1/transcripts?q=budget&li
 ```
 
 Tests : `python scripts/test_api_keys.py`.
+
+## Serveur MCP (pour un agent IA)
+
+`mcp_server/server.py` expose `/v1` à tout client MCP en stdio, avec trois outils :
+`search_transcripts`, `get_transcript`, `list_tags`. Il est séparé de l'API : ses
+dépendances (`mcp_server/requirements.txt`) ne vont pas dans l'image de production.
+
+```bash
+python -m venv .venv-mcp && .venv-mcp/bin/pip install -r mcp_server/requirements.txt
+```
+
+Déclaration dans le client (Claude Desktop, Claude Code `.mcp.json`, etc.) :
+
+```json
+{
+  "mcpServers": {
+    "memomind": {
+      "command": "/chemin/vers/.venv-mcp/bin/python",
+      "args": ["/chemin/vers/memomind/mcp_server/server.py"],
+      "env": {
+        "MEMOMIND_API_URL": "https://<api>",
+        "MEMOMIND_API_KEY": "mm_..."
+      }
+    }
+  }
+}
+```
+
+Tests : `python scripts/test_mcp_server.py`.
