@@ -59,6 +59,7 @@ class User(Base):
     transcripts = relationship("Transcript", back_populates="user", cascade="all, delete-orphan")
     settings = relationship("UserSettings", back_populates="user", uselist=False, cascade="all, delete-orphan")
     push_tokens = relationship("PushToken", cascade="all, delete-orphan")
+    api_keys = relationship("ApiKey", cascade="all, delete-orphan")
 
 
 class Transcript(Base):
@@ -138,6 +139,20 @@ class LoginCode(Base):
     expires_at = Column(DateTime, nullable=False)
     attempts = Column(Integer, default=0)
     used = Column(Integer, default=0)  # 0 = still valid, 1 = used or burned
+
+
+class ApiKey(Base):
+    """Read-only personal API key (only the SHA-256 of the key is stored)"""
+    __tablename__ = "api_keys"
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String, nullable=False)
+    prefix = Column(String, nullable=False)  # first characters, to recognise the key in a list
+    key_hash = Column(String, unique=True, index=True, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_used_at = Column(DateTime, nullable=True)
+    revoked = Column(Integer, default=0, nullable=False)  # 1 = no longer accepted
 
 
 class PushToken(Base):

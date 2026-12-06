@@ -35,6 +35,7 @@ from api.auth import (
     decode_token
 )
 from api import guest_limit, llm, push, voice
+from api.v1 import router as v1_router
 from api.prompts import PRESETS as PROMPT_PRESETS
 import json
 import jwt
@@ -1518,6 +1519,9 @@ async def voice_stream_token(request: Request):
         return voice.create_stream_token(api_key)
     except voice.VoiceError as e:
         return JSONResponse(status_code=e.status, content={"error": str(e)})
+
+
+app.include_router(v1_router)
 
 
 @app.get("/health")
