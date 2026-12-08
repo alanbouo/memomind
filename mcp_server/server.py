@@ -80,7 +80,11 @@ def search_transcripts(
 ) -> dict:
     """Liste ou cherche les transcriptions, de la plus récente à la plus ancienne.
 
-    query cherche dans le titre, le résumé et le texte (un extrait `match` est renvoyé).
+    query : tous les mots doivent apparaître (titre, résumé, texte, tags, interlocuteurs),
+    dans n'importe quel ordre, sans tenir compte des majuscules ni des accents. Un mot
+    peut être partiel : "strateg" trouve stratégie et stratégique. "entre guillemets" :
+    expression exacte. En cas d'échec, essayez moins de mots ou des racines.
+    Un extrait `match` est renvoyé si un mot est dans le texte.
     since/until : dates ISO 8601 (2026-11-01 ou 2026-11-01T09:00:00). limit : 100 au plus.
     Le texte complet n'est pas inclus : utilisez get_transcript avec l'id.
     """

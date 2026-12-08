@@ -37,22 +37,45 @@ Version 1.0.1 posée par `638c7d6`, numéro de build attribué par EAS.
 
 Règle des builds iOS : `backlog-projets.md` du dépôt de pilotage.
 
+## Accès par API et agent IA (2026-12)
+
+Un utilisateur peut ouvrir ses transcriptions à un script ou à un agent IA. Détails :
+`API_KEYS.md`.
+
+- Clés personnelles `mm_...`, gérées sur le web (Réglages → Accès API), pas sur mobile.
+- Routes `/v1` (`api/v1.py`) : lecture ; avec le droit « organiser », renommer, taguer,
+  nommer les interlocuteurs, modifier le résumé, épingler, archiver (annulable).
+- Serveur MCP `mcp_server/` : programme local en stdio, lancé par le client MCP depuis
+  ce dépôt (`.venv-mcp`). Il ne se déploie pas ; la proposition de Vercel de déployer
+  `mcp_server` est à ignorer.
+- API : `https://api.memomind.space`. Lecture constatée en réel le 2026-12-08.
+
 ## Décisions prises
 
 - Le chat part de la transcription, utilise ses connaissances générales quand la
   demande dépasse l'enregistrement (en distinguant les deux), et lance une recherche
   web seulement quand c'est nécessaire (3 au maximum par réponse).
 - Pas d'interrupteur de recherche web, ni sur mobile ni sur le web : le modèle décide.
+- Aucune clé d'API ne peut supprimer, ni toucher au compte ou aux clés.
+- La recherche `/v1` se fait en Python (`utils/search.py`) : même comportement sur SQLite
+  et PostgreSQL, sans extension. À revoir si un compte accumule beaucoup de texte.
 
 ## Ouvert
 
 - Les prompts déjà enregistrés par les utilisateurs gardent l'ancien texte (leur
   réglage contient une copie) ; ils doivent re-sélectionner le préréglage.
 - Le chat invité passe par le même code et dispose donc aussi de la recherche web.
+- `scripts/test_speaker_naming.py` échoue : il utilise `User.username`, qui n'existe plus.
+- La page de confidentialité n'a pas été relue au regard de l'accès par API.
+- L'historique des modifications faites par l'API n'est pas affiché sur le web.
 
 ## Non constaté
 
 - Aucune requête réelle n'a été faite avec la recherche web.
+- Droit « organiser » : aucune modification faite par nous sur des données réelles ; la
+  case à cocher n'a pas été revue dans un navigateur.
+- Recherche `/v1` par mots : testée sur SQLite seulement, temps de réponse non mesuré
+  sur la base de production.
 - Réussite des déploiements de `50adc1b` et de `16c5e7b` (correctif `pause_turn`).
 - Enregistrement web (invité, pause) : testé dans Chrome avec un flux audio généré et
   une API simulée. Ni vrai micro, ni Safari, ni transcription réelle par le serveur.

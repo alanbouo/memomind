@@ -18,7 +18,7 @@ Aucune clé ne supprime, ne crée d'autres clés ni n'ouvre de route hors `/v1`.
 
 | Endpoint | Rôle |
 | --- | --- |
-| `GET /v1/transcripts` | Liste/recherche, du plus récent au plus ancien. Filtres : `q` (titre, résumé, texte, avec extrait `match`), `tag`, `since`, `until`, `include_archived`, `limit` (≤100), `offset` |
+| `GET /v1/transcripts` | Liste/recherche, du plus récent au plus ancien. Filtres : `q` (tous les mots, sans accents ni casse, `"expression exacte"` entre guillemets ; cherche dans le titre, le résumé, le texte, les tags et les interlocuteurs, avec extrait `match`), `tag`, `since`, `until`, `include_archived`, `limit` (≤100), `offset` |
 | `GET /v1/transcripts/{id}` | Texte complet avec noms des interlocuteurs ; `timestamps=true` pour `[MM:SS]`, `max_chars=N` pour tronquer |
 | `GET /v1/tags` | Tags et nombre de transcriptions |
 | `PATCH /v1/transcripts/{id}` | Droit « organiser ». Champs : `title`, `summary`, `tags`, `speakers`, `pinned`, `archived`. Renvoie les valeurs d'avant |

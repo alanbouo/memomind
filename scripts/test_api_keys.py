@@ -215,6 +215,29 @@ def test_existing_key_table_gets_the_new_column_read_only():
     assert client.patch(f"/v1/transcripts/{t2.id}", json={"title": "x"}, headers=auth(k["key"])).status_code == 403
 
 
+def test_search_by_words_without_accents():
+    key = organizer()
+    t = make_transcript(alice, "Point d’étape", "A: La revue de la Stratégie est prévue.\nB: " + "blabla " * 80 + "Œuvre commune")
+    db.add(SpeakerMapping(transcript_id=t.id, original_label="B", display_name="Matthieu"))
+    db.commit()
+
+    def search(q):
+        r = client.get("/v1/transcripts", params={"q": q}, headers=key).json()
+        return [i for i in r["items"] if i["id"] == t.id]
+
+    assert search("strategie REVUE")  # any order, no accents, no case
+    assert search("revue strateg") and search("d'etape matthieu")  # partial word; title and speaker
+    assert search('"revue de la strategie"') and not search('"revue stratégie"')
+    assert not search("revue absent")  # every word is required
+    hit = search("oeuvre")[0]["match"]
+    assert "Œuvre commune" in hit and hit.startswith("…"), hit
+    assert search("matthieu")[0]["match"] is None  # found outside the text
+    page = client.get("/v1/transcripts", params={"q": "a", "limit": 1, "offset": 1}, headers=key).json()
+    assert len(page["items"]) == 1 and page["total"] > 1
+    db.delete(t)
+    db.commit()
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in sorted(globals().items()):

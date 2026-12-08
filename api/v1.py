@@ -19,11 +19,12 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, ConfigDict, Field
-from sqlalchemy import func, or_
-from sqlalchemy.orm import Session
+from sqlalchemy import func
+from sqlalchemy.orm import Session, selectinload
 
 from api.auth import decode_token
 from api.database import ApiKey, SpeakerMapping, Transcript, TranscriptChange, TranscriptTag, User, get_db
+from utils.search import matches, parse_terms, snippet
 from utils.tags import normalize_tags
 from utils.transcript_format import render_transcript_text, segment_utterances
 
@@ -31,7 +32,6 @@ KEY_PREFIX = "mm_"
 MAX_KEYS_PER_USER = 10
 RATE_LIMIT = 60  # requests per key per minute
 MAX_PAGE = 100
-SNIPPET = 200  # characters of context around a search hit
 MAX_TITLE = 200
 MAX_SUMMARY = 4000
 MAX_SPEAKER_NAME = 60
@@ -158,22 +158,9 @@ def revoke_api_key(key_id: int, user: User = Depends(current_user_from_jwt), db:
 
 # ============== Data ==============
 
-def _escape_like(s: str) -> str:
-    return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-
-
-def _snippet(text: str, q: str) -> Optional[str]:
-    i = text.lower().find(q.lower())
-    if i < 0:
-        return None
-    start = max(0, i - SNIPPET // 2)
-    end = min(len(text), i + len(q) + SNIPPET // 2)
-    return ("…" if start else "") + text[start:end].replace("\n", " ") + ("…" if end < len(text) else "")
-
-
 @router.get("/v1/transcripts")
 def list_transcripts(
-    q: Optional[str] = Query(None, description="Text to look for in the title, summary and transcript"),
+    q: Optional[str] = Query(None, max_length=200, description='Words that must all appear, in any order; "quotes" for a phrase. Case and accents are ignored.'),
     tag: Optional[str] = None,
     since: Optional[datetime] = Query(None, description="Only transcripts created after this date (ISO 8601)"),
     until: Optional[datetime] = Query(None, description="Only transcripts created before this date (ISO 8601)"),
@@ -193,15 +180,23 @@ def list_transcripts(
         query = query.filter(Transcript.created_at >= since)
     if until:
         query = query.filter(Transcript.created_at <= until)
-    if q and q.strip():
-        like = f"%{_escape_like(q.strip().lower())}%"
-        query = query.filter(or_(
-            func.lower(Transcript.filename).like(like, escape="\\"),
-            func.lower(func.coalesce(Transcript.summary, "")).like(like, escape="\\"),
-            func.lower(Transcript.text_content).like(like, escape="\\"),
-        ))
-    total = query.count()
-    rows = query.order_by(Transcript.created_at.desc()).offset(offset).limit(limit).all()
+    query = query.order_by(Transcript.created_at.desc(), Transcript.id.desc())
+    terms = parse_terms(q)
+    if terms:
+        # Matching needs the text in Python; read it in batches and keep only the ids.
+        found = [
+            t.id
+            for t in query.options(selectinload(Transcript.tags), selectinload(Transcript.speaker_mappings)).yield_per(50)
+            if matches(terms, t.filename, t.summary, t.text_content,
+                       " ".join(x.tag for x in t.tags), " ".join(m.display_name for m in t.speaker_mappings))
+        ]
+        total = len(found)
+        page = found[offset:offset + limit]
+        by_id = {t.id: t for t in db.query(Transcript).filter(Transcript.id.in_(page)).all()}
+        rows = [by_id[i] for i in page]
+    else:
+        total = query.count()
+        rows = query.offset(offset).limit(limit).all()
     items = []
     for t in rows:
         item = {
@@ -213,8 +208,8 @@ def list_transcripts(
             "word_count": len((t.text_content or "").split()),
             "speakers": [m.display_name for m in t.speaker_mappings],
         }
-        if q and q.strip():
-            item["match"] = _snippet(t.text_content or "", q.strip())
+        if terms:
+            item["match"] = snippet(t.text_content, terms)
         items.append(item)
     return {"total": total, "limit": limit, "offset": offset, "items": items}
 
