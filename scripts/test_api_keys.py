@@ -139,6 +139,82 @@ def test_key_limit():
     assert client.post("/api-keys", json={"name": "one too many"}, headers=jwt_headers).status_code == 400
 
 
+def organizer():
+    db.query(ApiKey).filter(ApiKey.user_id == alice.id).update({"revoked": 1})
+    db.commit()
+    r = client.post("/api-keys", json={"name": "rangeur", "organize": True}, headers=jwt_headers)
+    assert r.json()["organize"] is True
+    return auth(r.json()["key"])
+
+
+def test_read_only_key_cannot_organize():
+    k = make_key()
+    assert k["organize"] is False
+    r = client.patch(f"/v1/transcripts/{t2.id}", json={"title": "x"}, headers=auth(k["key"]))
+    assert r.status_code == 403, r.text
+
+
+def test_organize_then_undo_from_history():
+    headers = organizer()
+    url = f"/v1/transcripts/{t1.id}"
+    original = client.get(url, headers=headers).json()
+    assert original["speaker_labels"] == {"A": "Alice", "B": None}
+    change = {"title": "Budget 2027", "summary": "Validé", "tags": ["Finance", "travail"],
+              "speakers": {"B": "Bruno"}, "pinned": True}
+    r = client.patch(url, json=change, headers=headers)
+    assert r.status_code == 200, r.text
+    after = client.get(url, headers=headers).json()
+    assert after["title"] == "Budget 2027" and after["tags"] == ["finance", "travail"] and "Bruno:" in after["text"]
+    history = client.get(url + "/changes", headers=headers).json()
+    assert history[0]["source"] == "rangeur"
+    assert client.patch(url, json=history[0]["before"], headers=headers).status_code == 200
+    assert client.get(url, headers=headers).json() == original
+
+
+def test_archiving_unpins():
+    headers = organizer()
+    url = f"/v1/transcripts/{t2.id}"
+    client.patch(url, json={"pinned": True}, headers=headers)
+    r = client.patch(url, json={"archived": True}, headers=headers).json()
+    assert r["changed"] == ["archived", "pinned"]
+    assert client.patch(url, json=r["before"], headers=headers).status_code == 200
+    got = client.get(url, headers=headers).json()
+    assert got["pinned"] and not got["archived"]
+
+
+def test_organize_limits():
+    headers = organizer()
+    url = f"/v1/transcripts/{t2.id}"
+    assert client.patch(f"/v1/transcripts/{tb.id}", json={"title": "x"}, headers=headers).status_code == 404
+    assert client.patch(url, json={"title": "  "}, headers=headers).status_code == 422
+    assert client.patch(url, json={"text": "réécrit"}, headers=headers).status_code == 422
+    assert client.patch(url, json={"speakers": {"Z": "x"}}, headers=headers).status_code == 422
+    assert client.delete(url, headers=headers).status_code == 405
+    assert client.delete(f"/transcripts/{t2.id}", headers=headers).status_code == 401
+    assert client.get("/api-keys", headers=headers).status_code == 403
+
+
+def test_deleting_a_transcript_removes_its_history():
+    from api.database import TranscriptChange
+    headers = organizer()
+    t = make_transcript(alice, "Jetable", "A: rien")
+    client.patch(f"/v1/transcripts/{t.id}", json={"title": "Autre"}, headers=headers)
+    tid = t.id
+    assert client.delete(f"/transcripts/{tid}", headers=jwt_headers).status_code == 200
+    assert db.query(TranscriptChange).filter(TranscriptChange.transcript_id == tid).count() == 0
+
+
+def test_existing_key_table_gets_the_new_column_read_only():
+    from sqlalchemy import inspect, text
+    from api.database import engine
+    k = make_key()
+    with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE api_keys DROP COLUMN can_organize"))  # the table as deployed before
+    init_db()
+    assert "can_organize" in {c["name"] for c in inspect(engine).get_columns("api_keys")}
+    assert client.patch(f"/v1/transcripts/{t2.id}", json={"title": "x"}, headers=auth(k["key"])).status_code == 403
+
+
 if __name__ == "__main__":
     failed = 0
     for name, fn in sorted(globals().items()):

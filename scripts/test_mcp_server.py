@@ -4,6 +4,7 @@ Tests for the MCP server (mcp_server/server.py), with the MemoMind API replaced 
 Run with: python scripts/test_mcp_server.py   (needs: pip install -r mcp_server/requirements.txt)
 """
 import asyncio
+import json
 import os
 import sys
 from pathlib import Path
@@ -35,7 +36,7 @@ def call(name, args):
 
 def test_tools_are_exposed():
     names = {t.name for t in asyncio.run(server.mcp.list_tools())}
-    assert names == {"search_transcripts", "get_transcript", "list_tags"}
+    assert names == {"search_transcripts", "get_transcript", "list_tags", "organize_transcript", "transcript_history"}
 
 
 def test_search_sends_only_given_params_with_the_key():
@@ -64,6 +65,32 @@ def test_api_errors_become_readable_tool_errors():
             raise AssertionError("no error raised")
     finally:
         status["code"] = 200
+
+
+def test_404_says_whether_the_url_or_the_id_is_wrong():
+    status["code"] = 404
+    try:
+        for name, args, expected in [("list_tags", {}, "MEMOMIND_API_URL"), ("get_transcript", {"id": 9}, "introuvable")]:
+            try:
+                call(name, args)
+            except Exception as e:
+                assert expected in str(e), e
+            else:
+                raise AssertionError("no error raised")
+    finally:
+        status["code"] = 200
+
+
+def test_organize_sends_only_given_fields():
+    seen.clear()
+    call("organize_transcript", {"id": 7, "tags": [], "archived": False})
+    assert seen[0].method == "PATCH" and seen[0].url.path == "/v1/transcripts/7"
+    assert json.loads(seen[0].content) == {"tags": [], "archived": False}
+
+
+def test_only_organize_is_not_read_only():
+    writers = [t.name for t in asyncio.run(server.mcp.list_tools()) if not t.annotations.read_only_hint]
+    assert writers == ["organize_transcript"]
 
 
 if __name__ == "__main__":

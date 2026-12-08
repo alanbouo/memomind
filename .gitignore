@@ -43,3 +43,6 @@ test_upload.sh
 
 # Docker
 *.env.local
+
+# environnement local du serveur MCP
+.venv-mcp/

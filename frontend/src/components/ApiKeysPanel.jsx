@@ -11,6 +11,7 @@ const ApiKeysPanel = () => {
     const [keys, setKeys] = useState([]);
     const [loading, setLoading] = useState(true);
     const [name, setName] = useState('');
+    const [organize, setOrganize] = useState(false);
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState(null);
     const [created, setCreated] = useState(null); // la clé en clair, montrée une seule fois
@@ -34,9 +35,10 @@ const ApiKeysPanel = () => {
         setBusy(true);
         setError(null);
         try {
-            const { data } = await api.post('/api-keys', { name: name.trim() });
+            const { data } = await api.post('/api-keys', { name: name.trim(), organize });
             setCreated(data);
             setName('');
+            setOrganize(false);
             await load();
         } catch (err) {
             setError(err.response?.data?.detail || 'Impossible de créer la clé');
@@ -85,8 +87,8 @@ const ApiKeysPanel = () => {
                 <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-1">Clés d’API</h3>
                 <p className="text-sm text-gray-500 dark:text-gray-400">
                     Une clé permet à un script ou à un agent IA (via le serveur MCP) de <strong>lire</strong> vos
-                    transcriptions. Elle ne peut rien modifier ni supprimer. Gardez-la secrète : toute personne qui
-                    la possède peut lire vos enregistrements.
+                    transcriptions et, si vous l’autorisez, de les organiser. Aucune clé ne peut supprimer. Gardez-la
+                    secrète : toute personne qui la possède peut lire vos enregistrements.
                 </p>
             </div>
 
@@ -121,7 +123,8 @@ const ApiKeysPanel = () => {
                 </div>
             )}
 
-            <form onSubmit={create} className="flex gap-2">
+            <form onSubmit={create} className="space-y-3">
+                <div className="flex gap-2">
                 <input
                     value={name}
                     onChange={(e) => setName(e.target.value)}
@@ -134,6 +137,21 @@ const ApiKeysPanel = () => {
                     <Plus className="w-4 h-4" />
                     Créer
                 </button>
+                </div>
+                <label className="flex items-start gap-3 cursor-pointer">
+                    <input
+                        type="checkbox"
+                        checked={organize}
+                        onChange={(e) => setOrganize(e.target.checked)}
+                        className="mt-1 h-4 w-4 rounded border-gray-300 focus:ring-primary-500"
+                    />
+                    <span className="text-sm text-gray-700 dark:text-gray-300">
+                        Autoriser à organiser
+                        <span className="block text-xs text-gray-500 dark:text-gray-400">
+                            Renommer, taguer, nommer les interlocuteurs, modifier le résumé, épingler, archiver.
+                        </span>
+                    </span>
+                </label>
             </form>
 
             {loading ? null : keys.length === 0 ? (
@@ -146,7 +164,7 @@ const ApiKeysPanel = () => {
                             <div className="flex-1 min-w-0">
                                 <p className="font-medium text-gray-900 dark:text-white truncate">{k.name}</p>
                                 <p className="text-xs text-gray-500 dark:text-gray-400">
-                                    <code>{k.prefix}…</code> · créée le {dateFr(k.created_at)} · {k.last_used_at ? `utilisée le ${dateFr(k.last_used_at)}` : 'jamais utilisée'}
+                                    <code>{k.prefix}…</code> · {k.organize ? 'lecture et organisation' : 'lecture'} · créée le {dateFr(k.created_at)} · {k.last_used_at ? `utilisée le ${dateFr(k.last_used_at)}` : 'jamais utilisée'}
                                 </p>
                             </div>
                             {toRevoke === k.id ? (

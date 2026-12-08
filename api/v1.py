@@ -1,12 +1,14 @@
 """
-Read-only API for a user's own data, meant for scripts and AI agents.
+API for a user's own data, meant for scripts and AI agents.
 
 Authenticate with a personal API key (`Authorization: Bearer mm_...`), created from
-the app with a normal sign-in. Keys can only read: they cannot create keys, delete,
-edit or reach the account. A normal access token is accepted on /v1 too.
+the app with a normal sign-in. A key reads; with the "organize" right it can also
+rename, tag, name speakers, edit the summary, pin and archive. No key can delete,
+create keys or reach the account. A normal access token is accepted on /v1 too.
 """
 import hashlib
 import json
+import re
 import secrets
 import threading
 import time
@@ -16,12 +18,13 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import OAuth2PasswordBearer
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from api.auth import decode_token
-from api.database import ApiKey, SpeakerMapping, Transcript, TranscriptTag, User, get_db
+from api.database import ApiKey, SpeakerMapping, Transcript, TranscriptChange, TranscriptTag, User, get_db
+from utils.tags import normalize_tags
 from utils.transcript_format import render_transcript_text, segment_utterances
 
 KEY_PREFIX = "mm_"
@@ -29,6 +32,9 @@ MAX_KEYS_PER_USER = 10
 RATE_LIMIT = 60  # requests per key per minute
 MAX_PAGE = 100
 SNIPPET = 200  # characters of context around a search hit
+MAX_TITLE = 200
+MAX_SUMMARY = 4000
+MAX_SPEAKER_NAME = 60
 
 bearer = OAuth2PasswordBearer(tokenUrl="/auth/email/verify")
 router = APIRouter()
@@ -72,10 +78,7 @@ def current_user_from_jwt(token: str = Depends(bearer), db: Session = Depends(ge
     return user
 
 
-def current_user_for_read(token: str = Depends(bearer), db: Session = Depends(get_db)) -> User:
-    """API key or access token"""
-    if not token.startswith(KEY_PREFIX):
-        return current_user_from_jwt(token, db)
+def _accept_key(token: str, db: Session) -> ApiKey:
     key = db.query(ApiKey).filter(ApiKey.key_hash == hash_key(token), ApiKey.revoked == 0).first()
     if not key:
         raise HTTPException(status_code=401, detail="Invalid API key")
@@ -84,13 +87,31 @@ def current_user_for_read(token: str = Depends(bearer), db: Session = Depends(ge
     if not key.last_used_at or (now - key.last_used_at).total_seconds() > 60:
         key.last_used_at = now
         db.commit()
-    return db.query(User).filter(User.id == key.user_id).one()
+    return key
+
+
+def current_user_for_read(token: str = Depends(bearer), db: Session = Depends(get_db)) -> User:
+    """API key or access token"""
+    if not token.startswith(KEY_PREFIX):
+        return current_user_from_jwt(token, db)
+    return db.query(User).filter(User.id == _accept_key(token, db).user_id).one()
+
+
+def current_organizer(token: str = Depends(bearer), db: Session = Depends(get_db)):
+    """(user, source of the change): a key with the organize right, or an access token"""
+    if not token.startswith(KEY_PREFIX):
+        return current_user_from_jwt(token, db), "session"
+    key = _accept_key(token, db)
+    if not key.can_organize:
+        raise HTTPException(status_code=403, detail="This API key is read-only")
+    return db.query(User).filter(User.id == key.user_id).one(), key.name
 
 
 # ============== Key management (signed-in session only) ==============
 
 class KeyCreate(BaseModel):
     name: str = Field(min_length=1, max_length=60)
+    organize: bool = False
 
 
 def _key_json(k: ApiKey) -> dict:
@@ -98,6 +119,7 @@ def _key_json(k: ApiKey) -> dict:
         "id": k.id,
         "name": k.name,
         "prefix": k.prefix,
+        "organize": bool(k.can_organize),
         "created_at": k.created_at.isoformat(),
         "last_used_at": k.last_used_at.isoformat() if k.last_used_at else None,
     }
@@ -105,12 +127,13 @@ def _key_json(k: ApiKey) -> dict:
 
 @router.post("/api-keys")
 def create_api_key(body: KeyCreate, user: User = Depends(current_user_from_jwt), db: Session = Depends(get_db)):
-    """Create a read-only key. The key is shown once: only its hash is kept."""
+    """Create a key, read-only unless `organize`. The key is shown once: only its hash is kept."""
     active = db.query(ApiKey).filter(ApiKey.user_id == user.id, ApiKey.revoked == 0).count()
     if active >= MAX_KEYS_PER_USER:
         raise HTTPException(status_code=400, detail=f"At most {MAX_KEYS_PER_USER} active keys, revoke one first")
     key = new_key()
-    row = ApiKey(user_id=user.id, name=body.name.strip(), prefix=key[:8], key_hash=hash_key(key))
+    row = ApiKey(user_id=user.id, name=body.name.strip(), prefix=key[:8], key_hash=hash_key(key),
+                 can_organize=int(body.organize))
     db.add(row)
     db.commit()
     db.refresh(row)
@@ -133,7 +156,7 @@ def revoke_api_key(key_id: int, user: User = Depends(current_user_from_jwt), db:
     return {"message": "Key revoked"}
 
 
-# ============== Read-only data ==============
+# ============== Data ==============
 
 def _escape_like(s: str) -> str:
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
@@ -196,6 +219,27 @@ def list_transcripts(
     return {"total": total, "limit": limit, "offset": offset, "items": items}
 
 
+def _owned(db: Session, user: User, transcript_id: int) -> Transcript:
+    t = db.query(Transcript).filter(Transcript.id == transcript_id, Transcript.user_id == user.id).first()
+    if not t:
+        raise HTTPException(status_code=404, detail="Transcript not found")
+    return t
+
+
+def _speaker_labels(t: Transcript) -> list:
+    """The original speaker labels ("A", "B"...), which is what a speaker is renamed by"""
+    labels = {m.original_label for m in t.speaker_mappings}
+    try:
+        utterances = json.loads(t.json_content or "{}").get("utterances") or []
+    except json.JSONDecodeError:
+        utterances = []
+    if utterances:
+        labels.update(u["speaker"] for u in utterances if u.get("speaker"))
+    else:
+        labels.update(re.findall(r"^([A-Z]|Speaker [A-Z0-9]+):", t.text_content or "", flags=re.MULTILINE))
+    return sorted(labels)
+
+
 @router.get("/v1/transcripts/{transcript_id}")
 def get_transcript(
     transcript_id: int,
@@ -205,9 +249,7 @@ def get_transcript(
     db: Session = Depends(get_db),
 ):
     """One transcript with its text, speaker names applied. Timestamps as [MM:SS] when asked."""
-    t = db.query(Transcript).filter(Transcript.id == transcript_id, Transcript.user_id == user.id).first()
-    if not t:
-        raise HTTPException(status_code=404, detail="Transcript not found")
+    t = _owned(db, user, transcript_id)
     mappings = {m.original_label: m.display_name for m in t.speaker_mappings}
     text = None
     if timestamps and t.json_content:
@@ -218,7 +260,6 @@ def get_transcript(
         except json.JSONDecodeError:
             pass
     if text is None:
-        import re
         text = t.text_content or ""
         for label, name in mappings.items():
             text = re.sub(r"^" + re.escape(label) + r":", lambda _m, n=name: n + ":", text, flags=re.MULTILINE)
@@ -232,9 +273,98 @@ def get_transcript(
         "tags": [x.tag for x in t.tags],
         "summary": t.summary,
         "status": t.status,
+        "pinned": bool(t.pinned),
+        "archived": bool(t.archived),
+        "speaker_labels": {label: mappings.get(label) for label in _speaker_labels(t)},
         "text": text,
         "truncated": truncated,
     }
+
+
+class TranscriptPatch(BaseModel):
+    """Only the fields given are changed. There is nothing here that destroys a recording."""
+    model_config = ConfigDict(extra="forbid")
+
+    title: Optional[str] = Field(None, max_length=MAX_TITLE)
+    summary: Optional[str] = Field(None, max_length=MAX_SUMMARY, description='"" removes the summary')
+    tags: Optional[list[str]] = Field(None, description="Replaces all the tags")
+    speakers: Optional[dict[str, str]] = Field(None, description='{original label: name}; "" restores the label')
+    pinned: Optional[bool] = None
+    archived: Optional[bool] = None
+
+
+@router.patch("/v1/transcripts/{transcript_id}")
+def organize_transcript(
+    transcript_id: int,
+    patch: TranscriptPatch,
+    organizer=Depends(current_organizer),
+    db: Session = Depends(get_db),
+):
+    """Rename, tag, name speakers, edit the summary, pin or archive. The previous values are kept."""
+    user, source = organizer
+    t = _owned(db, user, transcript_id)
+    before = {}
+
+    if patch.title is not None:
+        title = patch.title.strip()
+        if not title:
+            raise HTTPException(status_code=422, detail="The title can't be empty")
+        if title != t.filename:
+            before["title"], t.filename = t.filename, title
+    if patch.summary is not None:
+        summary = patch.summary.strip() or None
+        if summary != t.summary:
+            before["summary"], t.summary = t.summary or "", summary
+    if patch.tags is not None:
+        tags = normalize_tags(patch.tags)
+        current = [x.tag for x in t.tags]
+        if set(tags) != set(current):
+            before["tags"] = current
+            # Keep the existing rows: re-inserting a kept tag would break (transcript, tag) uniqueness.
+            kept = [x for x in t.tags if x.tag in tags]
+            t.tags = kept + [TranscriptTag(tag=tag) for tag in tags if tag not in current]
+    if patch.speakers:
+        known = _speaker_labels(t)
+        mappings = {m.original_label: m for m in t.speaker_mappings}
+        for label, name in patch.speakers.items():
+            if label not in known:
+                raise HTTPException(status_code=422, detail=f"Unknown speaker label {label!r}, expected one of {known}")
+            name = name.strip()
+            if len(name) > MAX_SPEAKER_NAME:
+                raise HTTPException(status_code=422, detail="Speaker name too long")
+            mapping = mappings.get(label)
+            old = mapping.display_name if mapping else ""
+            if name == old:
+                continue
+            before.setdefault("speakers", {})[label] = old
+            if not name:
+                t.speaker_mappings.remove(mapping)
+                db.delete(mapping)
+            elif mapping:
+                mapping.display_name = name
+            else:
+                t.speaker_mappings.append(SpeakerMapping(original_label=label, display_name=name))
+    # An archived entry has no place at the top (same rule as in the app).
+    pinned = patch.pinned
+    if patch.archived is not None and patch.archived != bool(t.archived):
+        before["archived"], t.archived = bool(t.archived), int(patch.archived)
+    if t.archived:
+        pinned = False
+    if pinned is not None and pinned != bool(t.pinned):
+        before["pinned"], t.pinned = bool(t.pinned), int(pinned)
+
+    if before:
+        db.add(TranscriptChange(transcript_id=t.id, source=source, before=json.dumps(before, ensure_ascii=False)))
+        db.commit()
+    return {"id": t.id, "changed": sorted(before), "before": before}
+
+
+@router.get("/v1/transcripts/{transcript_id}/changes")
+def list_changes(transcript_id: int, user: User = Depends(current_user_for_read), db: Session = Depends(get_db)):
+    """Changes made through /v1, newest first. Send a `before` back with PATCH to undo."""
+    t = _owned(db, user, transcript_id)
+    rows = db.query(TranscriptChange).filter(TranscriptChange.transcript_id == t.id).order_by(TranscriptChange.id.desc()).limit(50).all()
+    return [{"at": c.created_at.isoformat(), "source": c.source, "before": json.loads(c.before)} for c in rows]
 
 
 @router.get("/v1/tags")

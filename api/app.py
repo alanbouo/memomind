@@ -19,6 +19,7 @@ import threading
 from dotenv import load_dotenv
 
 from utils.convert import convert_to_mp3
+from utils.tags import MAX_TAGS, MAX_TAG_LENGTH, normalize_tags
 from utils.transcript_format import enrich_utterances, render_transcript_text, segment_utterances
 from scripts.transcribe import transcribe_audio
 from scripts.export import save_transcript_json, save_transcript_txt
@@ -801,21 +802,6 @@ async def update_transcript(
     db.commit()
 
     return {"status": "success", "filename": transcript.filename, "pinned": bool(transcript.pinned), "archived": bool(transcript.archived)}
-
-
-MAX_TAGS = 20
-MAX_TAG_LENGTH = 30
-
-
-def normalize_tags(tags) -> list:
-    """Trim, collapse spaces, lower-case, drop blanks and duplicates, cap the count."""
-    seen, out = set(), []
-    for raw in tags:
-        tag = " ".join(str(raw).split())[:MAX_TAG_LENGTH].lower()
-        if tag and tag not in seen:
-            seen.add(tag)
-            out.append(tag)
-    return out[:MAX_TAGS]
 
 
 class TagsUpdate(BaseModel):

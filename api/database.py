@@ -87,6 +87,7 @@ class Transcript(Base):
     chat_messages = relationship("ChatMessage", back_populates="transcript", cascade="all, delete-orphan")
     speaker_mappings = relationship("SpeakerMapping", back_populates="transcript", cascade="all, delete-orphan")
     tags = relationship("TranscriptTag", back_populates="transcript", cascade="all, delete-orphan", order_by="TranscriptTag.tag")
+    changes = relationship("TranscriptChange", cascade="all, delete-orphan")
 
 
 class TranscriptTag(Base):
@@ -142,7 +143,7 @@ class LoginCode(Base):
 
 
 class ApiKey(Base):
-    """Read-only personal API key (only the SHA-256 of the key is stored)"""
+    """Personal API key, read-only unless can_organize (only the SHA-256 of the key is stored)"""
     __tablename__ = "api_keys"
 
     id = Column(Integer, primary_key=True, index=True)
@@ -153,6 +154,18 @@ class ApiKey(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     last_used_at = Column(DateTime, nullable=True)
     revoked = Column(Integer, default=0, nullable=False)  # 1 = no longer accepted
+    can_organize = Column(Integer, default=0, nullable=False)  # 1 = may rename, tag, archive... never delete
+
+
+class TranscriptChange(Base):
+    """What a transcript looked like before a change made through /v1, so it can be undone"""
+    __tablename__ = "transcript_changes"
+
+    id = Column(Integer, primary_key=True, index=True)
+    transcript_id = Column(Integer, ForeignKey("transcripts.id", ondelete="CASCADE"), nullable=False, index=True)
+    source = Column(String, nullable=False)  # name of the API key, or "session"
+    before = Column(Text, nullable=False)  # JSON, in the shape PATCH /v1/transcripts/{id} accepts
+    created_at = Column(DateTime, default=datetime.utcnow)
 
 
 class PushToken(Base):
@@ -219,6 +232,7 @@ _ADDED_COLUMNS = [
     ("transcripts", "summary", "TEXT"),
     ("transcripts", "suggested_tags", "TEXT"),
     ("user_settings", "auto_summary", "INTEGER NOT NULL DEFAULT 1"),
+    ("api_keys", "can_organize", "INTEGER NOT NULL DEFAULT 0"),
 ]
 
 
