@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.security import OAuth2PasswordBearer
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, defer, selectinload
 
 from api.auth import decode_token
 from api.database import ApiKey, SpeakerMapping, Transcript, TranscriptChange, TranscriptTag, User, get_db
@@ -180,7 +180,9 @@ def list_transcripts(
         query = query.filter(Transcript.created_at >= since)
     if until:
         query = query.filter(Transcript.created_at <= until)
-    query = query.order_by(Transcript.created_at.desc(), Transcript.id.desc())
+    # The word-level JSON is by far the biggest column and nothing here reads it.
+    light = defer(Transcript.json_content)
+    query = query.options(light).order_by(Transcript.created_at.desc(), Transcript.id.desc())
     terms = parse_terms(q)
     if terms:
         # Matching needs the text in Python; read it in batches and keep only the ids.
@@ -192,7 +194,7 @@ def list_transcripts(
         ]
         total = len(found)
         page = found[offset:offset + limit]
-        by_id = {t.id: t for t in db.query(Transcript).filter(Transcript.id.in_(page)).all()}
+        by_id = {t.id: t for t in db.query(Transcript).options(light).filter(Transcript.id.in_(page)).all()}
         rows = [by_id[i] for i in page]
     else:
         total = query.count()
