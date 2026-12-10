@@ -6,7 +6,7 @@ import GuestDashboard from './components/GuestDashboard'
 import Legal from './components/Legal'
 import { getToken } from './utils/auth'
 import NotFound from './components/NotFound'
-import LiveAssistant from './components/LiveAssistant'
+import LivePage from './components/LivePage'
 
 function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false)
@@ -59,7 +59,7 @@ function App() {
                 : <Navigate to="/login" replace />
           } 
         />
-        <Route path="/live" element={isAuthenticated ? <LiveAssistant /> : <Navigate to="/login" replace />} />
+        <Route path="/live" element={isAuthenticated ? <LivePage /> : <Navigate to="/login" replace />} />
         <Route path="/privacy" element={<Legal />} />
         <Route path="*" element={<NotFound />} />
       </Routes>

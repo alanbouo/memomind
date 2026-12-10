@@ -35,7 +35,7 @@ from api.auth import (
     create_refresh_token,
     decode_token
 )
-from api import guest_limit, live, llm, push, transcription, voice
+from api import guest_limit, live, llm, push, talk, transcription, voice
 from api.v1 import router as v1_router
 from api.prompts import PRESETS as PROMPT_PRESETS
 import json
@@ -1190,7 +1190,7 @@ def live_status(email: str = Depends(authenticate_token)):
 
 
 @app.post("/live/transcribe")
-def live_transcribe(file: UploadFile = File(...), language: str = Form("fr"), user: User = Depends(_live_user)):
+def live_transcribe(file: UploadFile = File(...), language: str = Form(""), user: User = Depends(_live_user)):
     """Transcribe one segment of live speech. The audio is deleted at once."""
     audio = file.file.read(live.MAX_SEGMENT_BYTES + 1)
     if len(audio) > live.MAX_SEGMENT_BYTES:
@@ -1227,6 +1227,37 @@ def live_assist(body: LiveAssist, user: User = Depends(_live_user)):
     except Exception as e:
         print(f"[LIVE] Assist failed: {type(e).__name__}", flush=True)
         raise HTTPException(status_code=502, detail="L'assistant n'a pas répondu")
+
+
+class TalkMessage(BaseModel):
+    role: str
+    content: str
+
+
+class TalkRequest(BaseModel):
+    messages: list[TalkMessage]
+
+
+@app.post("/live/talk")
+def live_talk(body: TalkRequest, user: User = Depends(_live_user)):
+    """Answer the person talking to the assistant, streamed as newline-delimited JSON:
+    {"t": text}, {"tool": name} while it searches their memos, then {"done": true} or {"error": ...}."""
+    history = [{"role": m.role, "content": m.content[:4000]} for m in body.messages if m.role in ("user", "assistant")]
+    if not history or history[-1]["role"] != "user":
+        raise HTTPException(status_code=400, detail="Nothing to answer")
+    user_id = user.id  # the database session is closed by the time the answer streams
+
+    def events():
+        try:
+            for event in talk.answer(user_id, history):
+                yield json.dumps(event, ensure_ascii=False) + "\n"
+        except Exception as e:
+            print(f"[TALK] Failed: {type(e).__name__}: {e}", flush=True)
+            yield json.dumps({"error": "L'assistant n'a pas répondu"}) + "\n"
+            return
+        yield json.dumps({"done": True}) + "\n"
+
+    return StreamingResponse(events(), media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"})
 
 
 class SpeakerUpdate(BaseModel):

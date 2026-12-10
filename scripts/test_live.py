@@ -64,7 +64,10 @@ def test_segment_is_transcribed_and_noise_dropped():
     seen["says"] = " Et vous proposez quoi ? "
     assert send("yes@example.com", language="es").json() == {"text": "Et vous proposez quoi ?"}
     assert seen["language"] == "es" and not Path(seen["path"]).exists()  # audio deleted
-    for noise in ("Sous-titres réalisés par la communauté d'Amara.org", " ... "):
+    send("yes@example.com", language="")
+    assert seen["language"] is None  # empty = detect
+    assert live.clean_segment("Merci, on se rappelle lundi.") == "Merci, on se rappelle lundi."
+    for noise in ("Sous-titres réalisés par la communauté d'Amara.org", " ... ", "¡Gracias!"):
         seen["says"] = noise
         assert send("yes@example.com").json() == {"text": ""}
 

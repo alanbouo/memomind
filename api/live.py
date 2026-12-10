@@ -15,6 +15,7 @@ MAX_CONVERSATION_CHARS = 60_000  # about an hour of talk; older lines are droppe
 
 # What Whisper writes when it is given noise instead of speech.
 _NOISE = re.compile(r"sous-titr|merci d'avoir regardé|abonnez-vous|amara\.org|thanks for watching", re.I)
+_NOISE_ALONE = {"merci", "gracias", "thank you", "you"}  # only when it is the whole segment
 
 SYSTEM = """Tu es l'assistant en direct d'une personne pendant une conversation (appel avec un client, réunion, entretien). Dans la transcription, « Moi » est cette personne, la seule qui voit ton écran, et « Interlocuteur » est en face. Si les lignes sont marquées « Micro », les voix sont mêlées : déduis qui parle. La transcription est automatique et imparfaite. Moi n'a que quelques secondes pour te lire tout en écoutant.
 
@@ -22,6 +23,8 @@ Après chaque prise de parole, tu décides si tu affiches quelque chose :
 - "attente" : l'interlocuteur attend maintenant quelque chose de Moi (une réponse, un avis, une proposition, être rassuré, une aide pour décider), même sans poser de question.
 - "anticipation" : quelque chose se profile (une difficulté, une question qui va venir, un malentendu, un besoin différent de celui qui est annoncé) et Moi a intérêt à le savoir maintenant.
 - "rien" : dans tous les autres cas, et en particulier pendant les salutations et la mise en contexte, quand l'interlocuteur n'a pas fini son idée, ou quand Moi répond déjà. C'est le cas le plus fréquent : une intervention inutile déconcentre. Ne répète pas ce que tu as déjà affiché.
+
+Si quelqu'un s'adresse à toi directement (« tu m'entends ? », « peux-tu me chercher… »), réponds-lui toujours, avec le type "demande" ; la phrase est alors ta réponse, en 60 mots au plus. Tu ne peux pas chercher sur internet : dis-le en quelques mots et réponds avec ce que tu sais.
 
 titre : 6 mots au plus, ce qui se passe, lisible d'un coup d'œil.
 phrase : 30 mots au plus, que Moi peut dire telle quelle.
@@ -47,7 +50,9 @@ def allowed(email: str) -> bool:
 
 def clean_segment(text: str) -> str:
     text = " ".join((text or "").split())
-    return "" if _NOISE.search(text) or not re.search(r"\w", text) else text
+    if _NOISE.search(text) or not re.search(r"\w", text) or text.strip(" .!?¡¿").lower() in _NOISE_ALONE:
+        return ""
+    return text
 
 
 def assist(lines: list, context: str = "", shown: list = (), ask: str = "") -> dict:

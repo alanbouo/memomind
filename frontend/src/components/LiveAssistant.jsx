@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowLeft, Loader2, Mic, Square } from 'lucide-react'
+import { Loader2, Mic, Square } from 'lucide-react'
 import api from '../services/api'
 import { listen } from '../utils/segmenter'
 
@@ -12,12 +11,12 @@ const LABELS = { attente: 'on attend quelque chose de vous', anticipation: 'à a
 const clock = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`
 
 // Prototype: listens to a conversation and suggests what to say, as it happens.
-function LiveAssistant() {
-  const [enabled, setEnabled] = useState(null)
+function LiveAssistant({ enabled }) {
   const [running, setRunning] = useState(false)
   const [context, setContext] = useState(() => localStorage.getItem(CONTEXT_KEY) || '')
   const [withTab, setWithTab] = useState(true)
-  const [language, setLanguage] = useState('fr')
+  const [language, setLanguage] = useState('') // '' = detect
+  const [quietAt, setQuietAt] = useState(null) // last time the assistant looked and had nothing to say
   const [lines, setLines] = useState([])
   const [cards, setCards] = useState([])
   const [question, setQuestion] = useState('')
@@ -27,16 +26,14 @@ function LiveAssistant() {
   const linesRef = useRef([])
   const cardsRef = useRef([])
   const contextRef = useRef(context)
+  const languageRef = useRef('')
   const newWords = useRef(0)
   const busy = useRef(false)
   const lastVoice = useRef(0)
   const startedAt = useRef(0)
   const stoppers = useRef([])
 
-  useEffect(() => {
-    api.get('/live').then((r) => setEnabled(r.data.enabled)).catch(() => setEnabled(false))
-    return () => stop()
-  }, [])
+  useEffect(() => () => stop(), [])
 
   const updateContext = (value) => {
     setContext(value)
@@ -56,7 +53,8 @@ function LiveAssistant() {
         context: contextRef.current,
         shown: cardsRef.current.map((c) => c.phrase).reverse(),
         ask,
-      })
+      }, { timeout: 20000 }) // a request that never returns would silence the assistant for good
+      setQuietAt(data.type === 'rien' ? Date.now() - startedAt.current : null)
       if (data.type !== 'rien') {
         const card = { ...data, id: Date.now(), at: Date.now() - startedAt.current, delay: ask ? null : (Date.now() - voiceEnd) / 1000 }
         cardsRef.current = [card, ...cardsRef.current]
@@ -75,15 +73,17 @@ function LiveAssistant() {
   const heard = async (who, blob, from, voiceEnd) => {
     const form = new FormData()
     form.append('file', blob, 'segment.wav')
-    form.append('language', language)
+    form.append('language', languageRef.current)
     try {
       const { data } = await api.post('/live/transcribe', form)
       if (!data.text) return
-      linesRef.current = [...linesRef.current, { who, text: data.text, from }].sort((a, b) => a.from - b.from)
+      linesRef.current = [...linesRef.current, { who, text: data.text, from, at: from - startedAt.current }].sort((a, b) => a.from - b.from)
       setLines(linesRef.current)
       if (who !== 'Moi') {
         lastVoice.current = voiceEnd
         newWords.current += data.text.split(/\s+/).length
+        // A question is worth looking at however short ("Combien ?").
+        if (data.text.includes('?')) newWords.current = Math.max(newWords.current, MIN_WORDS)
         if (newWords.current >= MIN_WORDS) consult()
       }
     } catch (e) {
@@ -109,7 +109,7 @@ function LiveAssistant() {
         streams.push(tab)
         if (!tab.getAudioTracks().length) throw new Error('no-tab-audio')
       }
-      startedAt.current = Date.now()
+      startedAt.current = startedAt.current || Date.now() // stop and restart keep one timeline
       // With the call's own audio, the two sides are known; with the microphone alone they are mixed.
       const sources = tab ? [[mic, 'Moi'], [new MediaStream(tab.getAudioTracks()), 'Interlocuteur']] : [[mic, 'Micro']]
       stoppers.current = [
@@ -133,15 +133,7 @@ function LiveAssistant() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 dark:bg-gray-900 p-4 sm:p-6">
-      <div className="max-w-2xl mx-auto space-y-4">
-        <div className="flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-400 hover:underline"><ArrowLeft className="w-4 h-4" />MemoMind</Link>
-          <p className="label-bracket">assistant en direct · prototype</p>
-        </div>
-
-        {enabled === false && <p className="text-sm text-red-600 dark:text-red-400">L’assistant en direct n’est pas activé pour ce compte.</p>}
-
+    <div className="space-y-4">
         {!running && (
           <div className="space-y-3">
             <textarea className={input} rows={3} value={context} onChange={(e) => updateContext(e.target.value)} aria-label="Contexte de la conversation"
@@ -150,14 +142,19 @@ function LiveAssistant() {
               <input type="checkbox" className="mt-1" checked={withTab} onChange={(e) => setWithTab(e.target.checked)} />
               <span>Je suis en visio dans un onglet : capter aussi son son (Chrome, casque conseillé)</span>
             </label>
-            <select className={input} value={language} onChange={(e) => setLanguage(e.target.value)} aria-label="Langue de la conversation">
-              <option value="fr">Français</option>
-              <option value="es">Espagnol</option>
-              <option value="en">Anglais</option>
-            </select>
             <p className="text-xs text-gray-500 dark:text-gray-400">Prévenez votre interlocuteur. L’audio est transcrit sur nos serveurs sans être conservé ; le texte est envoyé à l’IA. Rien n’est enregistré.</p>
           </div>
         )}
+
+        <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+          Langue
+          <select className={input} value={language} onChange={(e) => { setLanguage(e.target.value); languageRef.current = e.target.value }}>
+            <option value="">Automatique</option>
+            <option value="fr">Français</option>
+            <option value="es">Espagnol</option>
+            <option value="en">Anglais</option>
+          </select>
+        </label>
 
         <button onClick={running ? stop : start} disabled={!enabled}
           className={`w-full flex items-center justify-center gap-2 px-4 py-3 rounded-lg font-bold disabled:opacity-50 ${running ? 'bg-red-600 text-white' : 'bg-primary-600 text-gray-900'}`}>
@@ -172,7 +169,11 @@ function LiveAssistant() {
         </form>
 
         <div className="space-y-3" aria-live="polite">
-          {running && !cards.length && <p className="text-sm text-gray-500 dark:text-gray-400">J’écoute. Je n’affiche quelque chose que si c’est utile.</p>}
+          {running && (
+            <p className="text-sm text-gray-500 dark:text-gray-400">
+              {quietAt != null ? `J’écoute. Rien à ajouter à ${clock(quietAt)}.` : 'J’écoute. Je n’affiche quelque chose que si c’est utile.'}
+            </p>
+          )}
           {cards.map((c, i) => (
             <div key={c.id} className={`bg-white dark:bg-gray-800 p-4 rounded-lg border-2 ${i === 0 ? 'border-primary-500' : 'border-transparent opacity-60'}`}>
               <p className="text-xs text-gray-500 dark:text-gray-400">
@@ -187,10 +188,13 @@ function LiveAssistant() {
         {lines.length > 0 && (
           <details className="text-sm text-gray-600 dark:text-gray-400">
             <summary className="cursor-pointer">Ce que j’ai entendu ({lines.length})</summary>
-            <div className="mt-2 space-y-1">{lines.map((l, i) => <p key={i}><strong>{l.who}</strong> : {l.text}</p>)}</div>
+            <div className="mt-2 space-y-1">
+              {lines.map((l, i) => (
+                <p key={i}><span className="font-mono text-xs text-gray-500 dark:text-gray-400 mr-2">{clock(l.at)}</span><strong>{l.who}</strong> : {l.text}</p>
+              ))}
+            </div>
           </details>
         )}
-      </div>
     </div>
   )
 }

@@ -224,6 +224,35 @@ export const sendChatMessage = async (transcriptId, message) => {
 
 // Streams the answer: calls onText with each piece, resolves with the full text.
 // Falls back to a single request when the server has no streaming endpoint yet.
+// The voice assistant's answer, streamed: {"t": text}, {"tool": name}, {"done": true} or {"error": ...}
+export const streamTalk = async (messages, { onText, onTool, signal }) => {
+  await api.get('/me') // refreshes an expired token through the interceptor
+  const response = await fetch(`${API_BASE_URL}/live/talk`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+    body: JSON.stringify({ messages }),
+    signal,
+  })
+  if (!response.ok || !response.body) throw new Error("L'assistant n'a pas répondu")
+  const reader = response.body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    buffer += decoder.decode(value, { stream: true })
+    const lines = buffer.split('\n')
+    buffer = lines.pop()
+    for (const line of lines) {
+      if (!line.trim()) continue
+      const event = JSON.parse(line)
+      if (event.error) throw new Error(event.error)
+      if (event.t) onText(event.t)
+      if (event.tool) onTool(event.tool)
+    }
+  }
+}
+
 export const streamChatMessage = async (transcriptId, message, onText, { regenerate = false, signal } = {}) => {
   await api.get('/me') // refreshes an expired token through the interceptor
   const response = await fetch(`${API_BASE_URL}/chat/${transcriptId}/stream`, {
