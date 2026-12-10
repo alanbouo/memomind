@@ -12,7 +12,7 @@ from typing import Optional
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from pathlib import Path
-import shutil, uuid, os, re
+import shutil, tempfile, uuid, os, re
 from datetime import datetime, timedelta
 import secrets
 import threading
@@ -35,7 +35,7 @@ from api.auth import (
     create_refresh_token,
     decode_token
 )
-from api import guest_limit, llm, push, transcription, voice
+from api import guest_limit, live, llm, push, transcription, voice
 from api.v1 import router as v1_router
 from api.prompts import PRESETS as PROMPT_PRESETS
 import json
@@ -1176,6 +1176,57 @@ def undo_correction(transcript_id: int, email: str = Depends(authenticate_token)
         _set_vocabulary(db, row.user, [v for v in _vocabulary_of(row.user) if v != before["added"]])
     db.commit()
     return _corrections_reply(row)
+
+
+def _live_user(db: Session = Depends(get_db), email: str = Depends(authenticate_token)) -> User:
+    if not live.allowed(email):
+        raise HTTPException(status_code=403, detail="L'assistant en direct n'est pas activé pour ce compte")
+    return get_user_by_email(db, email)
+
+
+@app.get("/live")
+def live_status(email: str = Depends(authenticate_token)):
+    return {"enabled": live.allowed(email) and transcription.local_configured() and bool(os.getenv("ANTHROPIC_API_KEY"))}
+
+
+@app.post("/live/transcribe")
+def live_transcribe(file: UploadFile = File(...), language: str = Form("fr"), user: User = Depends(_live_user)):
+    """Transcribe one segment of live speech. The audio is deleted at once."""
+    audio = file.file.read(live.MAX_SEGMENT_BYTES + 1)
+    if len(audio) > live.MAX_SEGMENT_BYTES:
+        raise HTTPException(status_code=413, detail="Segment too long")
+    with tempfile.NamedTemporaryFile(suffix=".wav") as tmp:
+        tmp.write(audio)
+        tmp.flush()
+        try:
+            text = transcription.transcribe_segment(tmp.name, language or None, _vocabulary_of(user))
+        except transcription.TranscriptionUnavailable:
+            raise HTTPException(status_code=503, detail="Le serveur de transcription ne répond pas")
+    return {"text": live.clean_segment(text)}
+
+
+class LiveLine(BaseModel):
+    who: str
+    text: str
+
+
+class LiveAssist(BaseModel):
+    lines: list[LiveLine]
+    context: str = ""
+    shown: list[str] = []
+    ask: str = ""
+
+
+@app.post("/live/assist")
+def live_assist(body: LiveAssist, user: User = Depends(_live_user)):
+    """What the assistant has to say about the conversation so far, if anything."""
+    try:
+        return live.assist([line.model_dump() for line in body.lines], body.context[:4000], body.shown[-15:], body.ask[:500])
+    except llm.ChatNotConfigured:
+        raise HTTPException(status_code=503, detail="L'IA n'est pas configurée")
+    except Exception as e:
+        print(f"[LIVE] Assist failed: {type(e).__name__}", flush=True)
+        raise HTTPException(status_code=502, detail="L'assistant n'a pas répondu")
 
 
 class SpeakerUpdate(BaseModel):

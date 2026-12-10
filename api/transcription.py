@@ -102,6 +102,16 @@ def _transcribe_local(audio_path: str, language: Optional[str], vocabulary: Sequ
     return _as_job(response.json())
 
 
+def transcribe_segment(audio_path: str, language: Optional[str], vocabulary: Sequence[str] = ()) -> str:
+    """Text of a few seconds of live audio. Local server only: there is no time for a fallback."""
+    if not local_configured():
+        raise TranscriptionUnavailable("Live transcription needs the local server")
+    try:
+        return _transcribe_local(audio_path, language, clean_vocabulary(vocabulary)).text
+    except _LocalDown as e:
+        raise TranscriptionUnavailable(str(e)) from e
+
+
 def _transcribe_assemblyai(audio_path: str, api_key: str, language: Optional[str]):
     job = transcribe_audio(audio_path, api_key, language=language)
     job.engine = ASSEMBLYAI
