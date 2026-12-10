@@ -1,9 +1,11 @@
 import { ArrowLeft } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { useRouteSeo } from '../utils/seo'
+import { useLocalTranscription } from '../utils/features'
 
 function Legal() {
   useRouteSeo('/privacy')
+  const local = useLocalTranscription()
   return (
     <div className="min-h-screen flex flex-col bg-gray-100">
       {/* Header */}
@@ -34,7 +36,7 @@ function Legal() {
         <div className="max-w-3xl mx-auto">
           <div className="bg-white rounded-xl shadow-sm p-8">
             <h1 className="text-3xl font-bold text-gray-900 mb-2">Privacy Policy</h1>
-            <p className="text-sm text-gray-500 mb-8">Last updated: October 2026</p>
+            <p className="text-sm text-gray-500 mb-8">Last updated: {local ? 'December 2026' : 'October 2026'}</p>
 
             <div className="prose prose-gray max-w-none">
               <section className="mb-8">
@@ -60,7 +62,11 @@ function Legal() {
                   <li>We have no ability to recover or access your audio after deletion</li>
                 </ul>
                 <p className="text-gray-600 mb-4">
-                  During transcription the audio is sent to AssemblyAI (see Third-Party Services). In the mobile app, recordings you make can also be kept on your own device, and only there: they are never uploaded except when you choose to transcribe them, and you can turn this off or delete them at any time in the app.
+                  {local ? (
+                    <>Your audio is transcribed on servers we run ourselves, not by an outside transcription provider. If our transcription server is unavailable, your recording waits for it, for about an hour at most, and is then deleted. You can instead allow AssemblyAI as a backup in your web settings; this is off by default.</>
+                  ) : (
+                    <>During transcription the audio is sent to AssemblyAI (see Third-Party Services).</>
+                  )}{' '}In the mobile app, recordings you make can also be kept on your own device, and only there: they are never uploaded except when you choose to transcribe them, and you can turn this off or delete them at any time in the app.
                 </p>
               </section>
 
@@ -84,7 +90,7 @@ function Legal() {
                 <h3 className="text-lg font-medium text-gray-800 mt-4 mb-2">For Guest Users</h3>
                 <ul className="list-disc list-inside text-gray-600 space-y-2 mb-4">
                   <li>No account and no personal information is collected</li>
-                  <li>Your audio is sent to AssemblyAI to be transcribed, and your messages and the transcript text to Anthropic if you use the chat; we do not store the transcript</li>
+                  <li>{local ? 'Your audio is transcribed on our own servers' : 'Your audio is sent to AssemblyAI to be transcribed'}, and your messages and the transcript text are sent to Anthropic if you use the chat; we do not store the transcript</li>
                   <li>Transcripts are not stored after your session ends, unless you create an account right after: the transcript you just made is then saved to your new account</li>
                   <li>No cookies or tracking beyond essential functionality</li>
                 </ul>
@@ -110,7 +116,7 @@ function Legal() {
                 <h2 className="text-xl font-semibold text-gray-900 mb-3">Third-Party Services</h2>
                 <p className="text-gray-600 mb-4">We use the following third-party services to provide our functionality:</p>
                 <ul className="list-disc list-inside text-gray-600 space-y-2 mb-4">
-                  <li><strong>AssemblyAI:</strong> For audio transcription processing</li>
+                  <li><strong>AssemblyAI:</strong> {local ? 'Only if you turned on the backup option, to transcribe your audio while our own server is unavailable.' : 'For audio transcription processing'}</li>
                   <li><strong>Anthropic:</strong> For the AI chat, and for the automatic title and summary. The transcript text and your chat messages are sent to it.</li>
                   <li><strong>Resend:</strong> To email you your sign-in code. It receives your email address.</li>
                   <li><strong>Google and Apple:</strong> If you choose to sign in with them, to verify your identity.</li>
@@ -150,7 +156,7 @@ function Legal() {
               <section className="mb-8">
                 <h2 className="text-xl font-semibold text-gray-900 mb-3">Data Retention</h2>
                 <ul className="list-disc list-inside text-gray-600 space-y-2 mb-4">
-                  <li><strong>Audio files:</strong> Deleted immediately after processing</li>
+                  <li><strong>Audio files:</strong> Deleted immediately after processing{local && '. If our transcription server is unavailable, kept until it can be processed, for about an hour at most'}</li>
                   <li><strong>Transcripts, summaries and chat history:</strong> Retained until you delete them or your account</li>
                   <li><strong>Notification token:</strong> Retained until you turn notifications off, sign out, or delete your account</li>
                   <li><strong>Sign-in codes:</strong> Valid for a few minutes, then unusable</li>

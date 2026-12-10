@@ -81,6 +81,7 @@ class Transcript(Base):
     archived = Column(Integer, default=0, nullable=False)  # 1 = hidden from the main history
     summary = Column(Text, nullable=True)  # short AI summary, written when the transcription completes
     suggested_tags = Column(Text, nullable=True)  # JSON list of tags the AI proposes, until accepted or dismissed
+    engine = Column(String, nullable=True)  # who transcribed it: "local" or "assemblyai"; null = before this was recorded
     
     # Relationships
     user = relationship("User", back_populates="transcripts")
@@ -212,6 +213,8 @@ class UserSettings(Base):
     default_quality = Column(String, default="medium")  # low/medium/high
     default_language = Column(String, nullable=True)  # null = auto-detect
     auto_summary = Column(Integer, default=1, nullable=False)  # 1 = title and summary after each transcription
+    stt_fallback = Column(Integer, default=0, nullable=False)  # 1 = may use AssemblyAI when our server is down
+    vocabulary = Column(Text, nullable=True)  # JSON list of words to hint to the transcription
     
     # Display settings
     theme = Column(String, default="system")  # light/dark/system
@@ -233,6 +236,9 @@ _ADDED_COLUMNS = [
     ("transcripts", "suggested_tags", "TEXT"),
     ("user_settings", "auto_summary", "INTEGER NOT NULL DEFAULT 1"),
     ("api_keys", "can_organize", "INTEGER NOT NULL DEFAULT 0"),
+    ("transcripts", "engine", "VARCHAR"),
+    ("user_settings", "stt_fallback", "INTEGER NOT NULL DEFAULT 0"),
+    ("user_settings", "vocabulary", "TEXT"),
 ]
 
 

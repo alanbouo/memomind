@@ -21,7 +21,6 @@ from dotenv import load_dotenv
 from utils.convert import convert_to_mp3
 from utils.tags import MAX_TAGS, MAX_TAG_LENGTH, normalize_tags
 from utils.transcript_format import enrich_utterances, render_transcript_text, segment_utterances
-from scripts.transcribe import transcribe_audio
 from scripts.export import save_transcript_json, save_transcript_txt
 from api import webhooks
 from api.oidc import OIDCError, verify_id_token, verified_email
@@ -35,7 +34,7 @@ from api.auth import (
     create_refresh_token,
     decode_token
 )
-from api import guest_limit, llm, push, voice
+from api import guest_limit, llm, push, transcription, voice
 from api.v1 import router as v1_router
 from api.prompts import PRESETS as PROMPT_PRESETS
 import json
@@ -61,6 +60,11 @@ INPUT_DIR = Path("inputs")
 OUTPUT_DIR = Path("outputs")
 INPUT_DIR.mkdir(exist_ok=True)
 OUTPUT_DIR.mkdir(exist_ok=True)
+# Audio is deleted when its transcription ends. A restart in the middle leaves it
+# behind with nothing left to process it, so it goes now (one API process only).
+for _leftover in [*INPUT_DIR.iterdir(), *OUTPUT_DIR.iterdir()]:
+    if _leftover.is_file():
+        _leftover.unlink(missing_ok=True)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/email/verify")
 
@@ -327,7 +331,8 @@ def _auto_title_and_summary(row: Transcript, original_name: str, db: Session) ->
 
 
 def run_transcription(transcript_pk: int, input_path: Path, quality: str, language: Optional[str],
-                      api_key: str, webhook_context: dict, requested_at: datetime) -> None:
+                      api_key: Optional[str], webhook_context: dict, requested_at: datetime,
+                      wait_seconds: int = 0) -> None:
     """Convert, transcribe and store the result on an existing "processing" row.
 
     Raises on failure after marking the row failed, so a synchronous caller can
@@ -340,7 +345,17 @@ def run_transcription(transcript_pk: int, input_path: Path, quality: str, langua
     db = SessionLocal()  # own session: this may outlive the request that started it
     try:
         convert_to_mp3(input_path, mp3_path, bitrate=QUALITY_PRESETS[quality])
-        job = transcribe_audio(str(mp3_path), api_key, language=language)
+        row = db.query(Transcript).filter(Transcript.id == transcript_pk).first()
+        if row is None:
+            return
+        settings = row.user.settings
+        allow_fallback = bool(settings and settings.stt_fallback)
+        vocabulary = transcription.load_vocabulary(settings.vocabulary if settings else None)
+        db.rollback()  # don't hold a database connection while the audio is processed
+        job = transcription.transcribe(
+            str(mp3_path), api_key, language=language, vocabulary=vocabulary,
+            allow_fallback=allow_fallback, wait_seconds=wait_seconds,
+        )
         save_transcript_json(job, json_path)
         save_transcript_txt(job, txt_path)
 
@@ -355,6 +370,7 @@ def run_transcription(transcript_pk: int, input_path: Path, quality: str, langua
             return  # deleted by the user while it was processing
         original_name = webhook_context.get("filename")
         row.text_content = transcript_text
+        row.engine = job.engine
         row.json_content = json.dumps(job.json_response) if hasattr(job, 'json_response') else None
         _auto_title_and_summary(row, original_name, db)
         row.status = "completed"
@@ -410,7 +426,7 @@ def _notify_finished(transcript_pk: int, ok: bool) -> None:
 
 def _run_in_background(transcript_pk: int, *args) -> None:
     try:
-        run_transcription(transcript_pk, *args)
+        run_transcription(transcript_pk, *args, wait_seconds=transcription.max_wait_seconds())
     except Exception as e:
         print(f"[TRANSCRIBE] Background job failed: {e}", flush=True)
         _notify_finished(transcript_pk, False)
@@ -430,7 +446,7 @@ async def transcribe_endpoint(
     db: Session = Depends(get_db)
 ):
     api_key = os.getenv("AAI_API_KEY")
-    if not api_key:
+    if not api_key and not transcription.local_configured():
         return JSONResponse(status_code=500, content={"error": "AAI_API_KEY missing in .env"})
 
     if quality not in QUALITY_PRESETS:
@@ -479,7 +495,12 @@ async def transcribe_endpoint(
     job_args = (row.id, input_path, quality, language, api_key, webhook_context, requested_at)
 
     if background:
-        background_tasks.add_task(_run_in_background, *job_args)
+        if transcription.local_configured():
+            # May wait a long time for our server: its own thread, so it does not
+            # use up the pool that answers requests.
+            threading.Thread(target=_run_in_background, args=job_args, daemon=True).start()
+        else:
+            background_tasks.add_task(_run_in_background, *job_args)
         return {"id": base_name, "database_id": row.id, "status": "processing"}
 
     try:
@@ -488,7 +509,8 @@ async def transcribe_endpoint(
         # Synchronous callers get the error back, so don't leave a failed row behind.
         db.query(Transcript).filter(Transcript.id == row.id).delete()
         db.commit()
-        return JSONResponse(status_code=500, content={"error": str(e)})
+        code = 503 if isinstance(e, transcription.TranscriptionUnavailable) else 500
+        return JSONResponse(status_code=code, content={"error": str(e)})
     return {
         "id": base_name,
         "text_file": f"/transcripts/{base_name}?format=txt",
@@ -513,7 +535,7 @@ def transcribe_guest(
     GUEST_MAX_SIZE = 5 * 1024 * 1024  # 5MB
     
     api_key = os.getenv("AAI_API_KEY") or os.getenv("ASSEMBLYAI_API_KEY")
-    if not api_key:
+    if not api_key and not transcription.local_configured():
         return JSONResponse(status_code=500, content={"error": "API key not configured"})
 
     if quality not in QUALITY_PRESETS:
@@ -561,7 +583,7 @@ def transcribe_guest(
         mp3_path = OUTPUT_DIR / f"{base_name}.mp3"
 
         convert_to_mp3(input_path, mp3_path, bitrate=QUALITY_PRESETS[quality])
-        job = transcribe_audio(str(mp3_path), api_key)
+        job = transcription.transcribe(str(mp3_path), api_key)
 
         # Extract transcript text and timestamped utterances
         utterances = []
@@ -618,7 +640,8 @@ def transcribe_guest(
             **webhook_context,
             "error": str(e),
         })
-        return JSONResponse(status_code=500, content={"error": str(e)})
+        code = 503 if isinstance(e, transcription.TranscriptionUnavailable) else 500
+        return JSONResponse(status_code=code, content={"error": str(e)})
 
 
 @app.post("/chat/guest")
@@ -723,6 +746,7 @@ def get_transcript_status(
         "id": row.id,
         "status": row.status or "completed",
         "error": row.error,
+        "engine": row.engine,
         "filename": row.filename,
         "tags": [t.tag for t in row.tags],
         "pinned": bool(row.pinned),
@@ -1062,6 +1086,8 @@ class SettingsUpdate(BaseModel):
     date_format: Optional[str] = None
     font_size: Optional[str] = None
     auto_summary: Optional[bool] = None
+    stt_fallback: Optional[bool] = None
+    vocabulary: Optional[list[str]] = None
 
 
 @app.get("/settings")
@@ -1082,6 +1108,9 @@ async def get_settings(
             "default_quality": "medium",
             "default_language": None,
             "auto_summary": True,
+            "local_transcription": transcription.local_configured(),
+            "stt_fallback": False,
+            "vocabulary": [],
             "theme": "system",
             "date_format": "us",
             "font_size": "medium"
@@ -1096,6 +1125,9 @@ async def get_settings(
         "default_quality": db_user.settings.default_quality or "medium",
         "default_language": db_user.settings.default_language,
         "auto_summary": bool(db_user.settings.auto_summary) if db_user.settings.auto_summary is not None else True,
+        "local_transcription": transcription.local_configured(),
+        "stt_fallback": bool(db_user.settings.stt_fallback),
+        "vocabulary": transcription.load_vocabulary(db_user.settings.vocabulary),
         "theme": db_user.settings.theme or "system",
         "date_format": db_user.settings.date_format or "us",
         "font_size": db_user.settings.font_size or "medium"
@@ -1133,6 +1165,10 @@ async def update_settings(
         db_user.settings.default_language = settings.default_language or None
     if settings.auto_summary is not None:
         db_user.settings.auto_summary = 1 if settings.auto_summary else 0
+    if settings.stt_fallback is not None:
+        db_user.settings.stt_fallback = 1 if settings.stt_fallback else 0
+    if settings.vocabulary is not None:
+        db_user.settings.vocabulary = json.dumps(transcription.clean_vocabulary(settings.vocabulary), ensure_ascii=False)
     if settings.theme is not None:
         db_user.settings.theme = settings.theme
     if settings.date_format is not None:
@@ -1508,6 +1544,12 @@ async def voice_stream_token(request: Request):
 
 
 app.include_router(v1_router)
+
+
+@app.get("/features")
+def features():
+    """What the site may announce: depends on how this server is configured."""
+    return {"local_transcription": transcription.local_configured()}
 
 
 @app.get("/health")

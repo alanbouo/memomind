@@ -86,6 +86,8 @@ const SettingsModal = ({ isOpen, onClose, onSettingsChange }) => {
         default_quality: 'medium',
         default_language: '',
         auto_summary: true,
+        stt_fallback: false,
+        local_transcription: false,
         // Display
         theme: 'system',
         date_format: 'us',
@@ -116,6 +118,8 @@ const SettingsModal = ({ isOpen, onClose, onSettingsChange }) => {
                 default_quality: response.data.default_quality || 'medium',
                 default_language: response.data.default_language || '',
                 auto_summary: response.data.auto_summary !== false,
+                stt_fallback: response.data.stt_fallback === true,
+                local_transcription: response.data.local_transcription === true,
                 theme: response.data.theme || 'system',
                 date_format: response.data.date_format || 'us',
                 font_size: response.data.font_size || 'medium',
@@ -274,6 +278,21 @@ const SettingsModal = ({ isOpen, onClose, onSettingsChange }) => {
                                             <span className={descClass}>Après chaque transcription, l’IA donne un titre à l’entrée et en écrit un court résumé.</span>
                                         </span>
                                     </label>
+
+                                    {settings.local_transcription && (
+                                        <label className="flex items-start gap-3 cursor-pointer">
+                                            <input
+                                                type="checkbox"
+                                                checked={settings.stt_fallback}
+                                                onChange={(e) => updateSetting('stt_fallback', e.target.checked)}
+                                                className="mt-1 h-4 w-4 rounded border-gray-300 text-primary-800 dark:text-primary-400 focus:ring-primary-500"
+                                            />
+                                            <span>
+                                                <span className={labelClass}>Utiliser AssemblyAI en secours</span>
+                                                <span className={descClass}>Vos enregistrements sont transcrits sur nos serveurs. S’ils sont indisponibles et que cette case est cochée, l’audio est envoyé à AssemblyAI, un prestataire externe. Sinon, la transcription attend leur retour.</span>
+                                            </span>
+                                        </label>
+                                    )}
                                 </div>
                             )}
 

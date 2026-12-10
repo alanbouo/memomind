@@ -46,3 +46,7 @@ test_upload.sh
 
 # environnement local du serveur MCP
 .venv-mcp/
+
+# Secrets et modèles du service de transcription
+stt_server/hf_token
+stt_server/models/

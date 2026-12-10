@@ -4,9 +4,11 @@ import { Mail, KeyRound, ArrowRight, Zap, Clock, MessageSquare, Shield, Smartpho
 import { requestEmailCode, verifyEmailCode } from '../services/api'
 import { setToken, setRefreshToken } from '../utils/auth'
 import { useRouteSeo } from '../utils/seo'
+import { useLocalTranscription } from '../utils/features'
 
 function Login({ setIsAuthenticated, setGuestMode }) {
   useRouteSeo('/login')
+  const local = useLocalTranscription()
   const navigate = useNavigate()
   const [view, setView] = useState('home') // 'home' | 'login' | 'signup' (same flow, different wording)
   const [email, setEmail] = useState('')
@@ -115,6 +117,23 @@ function Login({ setIsAuthenticated, setGuestMode }) {
               Turn your recordings into searchable transcripts and have AI conversations about what was said.
             </p>
 
+            {local && (
+              <div className="bg-green-50 border border-green-200 rounded-xl p-5 mb-6 text-left">
+                <div className="flex items-center gap-3 mb-2">
+                  <Shield className="w-6 h-6 text-green-600 flex-shrink-0" />
+                  <h2 className="text-lg font-semibold text-green-900">Your voice stays with us</h2>
+                </div>
+                <ul className="text-sm text-green-700 space-y-1">
+                  <li><strong>Transcribed in-house</strong>, on our own servers, not by an outside transcription service.</li>
+                  <li><strong>Audio deleted right away</strong>, as soon as your transcript is ready.</li>
+                </ul>
+                <p className="text-xs text-green-700 mt-2">
+                  AI summaries and chat send the text, never the audio, to our AI provider.{' '}
+                  <Link to="/privacy" className="underline">Privacy details</Link>
+                </p>
+              </div>
+            )}
+
             {/* Main CTA - Try Now */}
             <div className="bg-white rounded-xl shadow-sm p-8 mb-6">
               <button
@@ -145,7 +164,7 @@ function Login({ setIsAuthenticated, setGuestMode }) {
             </div>
 
             {/* Privacy Banner */}
-            <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-8 flex items-center gap-4">
+            {!local && <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-8 flex items-center gap-4">
               <div className="w-12 h-12 bg-green-100 rounded-full flex items-center justify-center flex-shrink-0">
                 <Shield className="w-6 h-6 text-green-600" />
               </div>
@@ -155,7 +174,7 @@ function Login({ setIsAuthenticated, setGuestMode }) {
                   Audio files are automatically deleted immediately after transcription. We never store or share your recordings.
                 </p>
               </div>
-            </div>
+            </div>}
 
             {/* Features */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
