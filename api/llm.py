@@ -113,6 +113,43 @@ def summarize(transcript_text: str, known_tags: Sequence[str] = ()) -> dict:
     }
 
 
+# Sonnet: on a real 90-minute recording, Haiku found far fewer of the misheard words.
+CORRECTIONS_MODEL = os.getenv("CORRECTIONS_MODEL", "claude-sonnet-5-5")
+
+CORRECTIONS_SYSTEM = """You proofread an automatic speech transcription. Find words that the speech recognition misheard, mostly proper nouns, product and technology names, acronyms and trade jargon.
+- Report a word only when the context makes clear that it is wrong AND you can say what was meant. Examples of the kind of error: "cooper net ease" in a sentence about servers means "Kubernetes"; a first name referred to with the other gender is probably misspelled.
+- `heard`: only the wrong word or words, copied exactly from the transcript, without the correct words around them. `suggestion`: what was most likely said.
+- Do not report grammar, punctuation, hesitations, repetitions, spoken style or unfinished sentences.
+- Do not report a term listed in <known_terms>: the user confirmed those. Use them to spot misspellings of them.
+- At most 5, the ones that matter most for understanding first (names and key subjects, frequent errors). An empty list is a good answer."""
+
+CORRECTIONS_SCHEMA = {
+    "type": "object",
+    "properties": {"corrections": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"heard": {"type": "string"}, "suggestion": {"type": "string"}},
+        "required": ["heard", "suggestion"],
+        "additionalProperties": False,
+    }}},
+    "required": ["corrections"],
+    "additionalProperties": False,
+}
+
+
+def suggest_corrections(transcript_text: str, known_terms: Sequence[str] = (), model: str = "") -> list:
+    """Probable transcription errors: [{"heard", "suggestion"}], unchecked."""
+    response = _client().messages.create(
+        model=model or CORRECTIONS_MODEL,
+        max_tokens=8000,
+        system=CORRECTIONS_SYSTEM,
+        messages=[{"role": "user", "content": f"<known_terms>{', '.join(known_terms)}</known_terms>\n<transcript>\n{transcript_text}\n</transcript>"}],
+        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": CORRECTIONS_SCHEMA}},
+    )
+    if response.stop_reason == "refusal":
+        return []
+    return json.loads(next(b.text for b in response.content if b.type == "text"))["corrections"]
+
+
 REFUSAL_TEXT = "Je ne peux pas répondre à cette demande."
 
 

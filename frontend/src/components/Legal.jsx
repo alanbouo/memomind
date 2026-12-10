@@ -103,7 +103,7 @@ function Legal() {
                   <li>Provide the transcription service</li>
                   <li>Save your transcripts for future access (registered users only)</li>
                   <li>Enable AI chat functionality about your transcripts</li>
-                  <li>Give your transcripts a title and a short summary (you can turn this off in your settings)</li>
+                  <li>Give your transcripts a title and a short summary, and suggest words that may have been misheard (you can turn this off in your settings)</li>
                   <li>Send you a sign-in code, and a notification when a transcription is finished if you enabled them</li>
                   <li>Maintain and improve our service</li>
                 </ul>
@@ -117,7 +117,7 @@ function Legal() {
                 <p className="text-gray-600 mb-4">We use the following third-party services to provide our functionality:</p>
                 <ul className="list-disc list-inside text-gray-600 space-y-2 mb-4">
                   <li><strong>AssemblyAI:</strong> {local ? 'Only if you turned on the backup option, to transcribe your audio while our own server is unavailable.' : 'For audio transcription processing'}</li>
-                  <li><strong>Anthropic:</strong> For the AI chat, and for the automatic title and summary. The transcript text and your chat messages are sent to it.</li>
+                  <li><strong>Anthropic:</strong> For the AI chat, and for the automatic title, summary and suggested word corrections. The transcript text and your chat messages are sent to it.</li>
                   <li><strong>Resend:</strong> To email you your sign-in code. It receives your email address.</li>
                   <li><strong>Google and Apple:</strong> If you choose to sign in with them, to verify your identity.</li>
                   <li><strong>Expo, Apple and Google push services:</strong> To deliver notifications to your device. They receive your device token and the notification text, which includes the name of the transcript.</li>

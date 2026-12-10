@@ -18,6 +18,7 @@ import secrets
 import threading
 from dotenv import load_dotenv
 
+from utils import corrections
 from utils.convert import convert_to_mp3
 from utils.tags import MAX_TAGS, MAX_TAG_LENGTH, normalize_tags
 from utils.transcript_format import enrich_utterances, render_transcript_text, segment_utterances
@@ -311,6 +312,21 @@ def _suggested_tags(row: Transcript) -> list:
 DEFAULT_NAME = re.compile(r"\.(m4a|mp3|mp4|wav|aac|ogg|flac|webm|mov|caf|amr)$|^enregistrement-\d{4}-\d\d-\d\d", re.I)
 
 
+def _vocabulary_of(user: Optional[User]) -> list:
+    settings = user.settings if user else None
+    return transcription.load_vocabulary(settings.vocabulary if settings else None)
+
+
+def _auto_corrections(row: Transcript) -> None:
+    """Propose words to check. Never fails the transcription."""
+    vocabulary = _vocabulary_of(row.user)
+    try:
+        proposals = llm.suggest_corrections(row.text_content, vocabulary)
+        row.corrections = json.dumps(corrections.validate(proposals, row.text_content, vocabulary), ensure_ascii=False)
+    except Exception as e:
+        print(f"[CORRECTIONS] Skipped: {e}", flush=True)
+
+
 def _auto_title_and_summary(row: Transcript, original_name: str, db: Session) -> None:
     """Give a fresh transcript a title, a summary and tag proposals. Never fails the transcription."""
     owner = row.user
@@ -318,6 +334,7 @@ def _auto_title_and_summary(row: Transcript, original_name: str, db: Session) ->
         return
     if not os.getenv("ANTHROPIC_API_KEY") or len(row.text_content or "") < MIN_SUMMARY_CHARS:
         return
+    _auto_corrections(row)
     try:
         result = llm.summarize(row.text_content, _known_tags(db, owner.id) if owner else ())
     except Exception as e:
@@ -1064,6 +1081,101 @@ async def import_transcript(
     db.add(row)
     db.commit()
     return {"database_id": row.id}
+
+
+def _owned_transcript(db: Session, email: str, transcript_id: int) -> Transcript:
+    user = get_user_by_email(db, email)
+    row = db.query(Transcript).filter(Transcript.id == transcript_id, Transcript.user_id == user.id).first()
+    if not row:
+        raise HTTPException(status_code=404, detail="Transcript not found")
+    return row
+
+
+def _pending_corrections(row: Transcript) -> list:
+    try:
+        return json.loads(row.corrections or "[]")
+    except json.JSONDecodeError:
+        return []
+
+
+def _corrections_reply(row: Transcript) -> dict:
+    shown = [corrections.present(row.text_content, c) for c in _pending_corrections(row)]
+    return {"corrections": [c for c in shown if c], "can_undo": bool(row.correction_undo)}
+
+
+def _set_vocabulary(db: Session, user: User, terms: list) -> None:
+    if not user.settings:
+        user.settings = UserSettings(user_id=user.id)
+        db.add(user.settings)
+    user.settings.vocabulary = json.dumps(transcription.clean_vocabulary(terms), ensure_ascii=False)
+
+
+@app.get("/transcripts/{transcript_id}/corrections")
+def get_corrections(transcript_id: int, email: str = Depends(authenticate_token), db: Session = Depends(get_db)):
+    """Words to check on this transcript."""
+    return _corrections_reply(_owned_transcript(db, email, transcript_id))
+
+
+class CorrectionAnswer(BaseModel):
+    heard: str
+    replacement: Optional[str] = None  # null = "the transcription is right"
+    remember: Optional[bool] = None  # null = only if it looks like a name or a technical term
+
+
+@app.post("/transcripts/{transcript_id}/corrections")
+def answer_correction(
+    transcript_id: int,
+    body: CorrectionAnswer,
+    email: str = Depends(authenticate_token),
+    db: Session = Depends(get_db),
+):
+    """Replace a word everywhere in the transcript, or confirm it was right."""
+    row = _owned_transcript(db, email, transcript_id)
+    heard = corrections.clean_term(body.heard)
+    if len(heard) < 2:
+        raise HTTPException(status_code=400, detail="Nothing to correct")
+    replacement = None if body.replacement is None else corrections.clean_term(body.replacement)
+    if replacement == "":
+        raise HTTPException(status_code=400, detail="Empty replacement")
+    pending = _pending_corrections(row)
+    left = [c for c in pending if c["heard"].lower() != heard.lower()]
+    term = replacement or heard
+    remember = corrections.worth_remembering(term) if body.remember is None else body.remember
+    vocabulary = _vocabulary_of(row.user)
+    added = term if remember and term.lower() not in {v.lower() for v in vocabulary} else None
+
+    replaced = 0
+    if replacement is not None:
+        replaced = corrections.count(row.text_content, heard)
+        if not replaced:
+            raise HTTPException(status_code=404, detail="Word not found in this transcript")
+        row.correction_undo = json.dumps({
+            "text": row.text_content, "json": row.json_content, "corrections": row.corrections, "added": added,
+        })
+        row.text_content = corrections.replace_in_text(row.text_content, heard, replacement)
+        if row.json_content:
+            data = json.loads(row.json_content)
+            row.json_content = json.dumps(corrections.replace_in_json(data, heard, replacement))
+    row.corrections = json.dumps(left, ensure_ascii=False)
+    if added:
+        _set_vocabulary(db, row.user, [added, *vocabulary])  # newest first: the list is capped
+    db.commit()
+    return {"replaced": replaced, "remembered": added, **_corrections_reply(row)}
+
+
+@app.post("/transcripts/{transcript_id}/corrections/undo")
+def undo_correction(transcript_id: int, email: str = Depends(authenticate_token), db: Session = Depends(get_db)):
+    """Put back what the last correction replaced."""
+    row = _owned_transcript(db, email, transcript_id)
+    if not row.correction_undo:
+        raise HTTPException(status_code=404, detail="Nothing to undo")
+    before = json.loads(row.correction_undo)
+    row.text_content, row.json_content, row.corrections = before["text"], before["json"], before["corrections"]
+    row.correction_undo = None
+    if before.get("added"):
+        _set_vocabulary(db, row.user, [v for v in _vocabulary_of(row.user) if v != before["added"]])
+    db.commit()
+    return _corrections_reply(row)
 
 
 class SpeakerUpdate(BaseModel):

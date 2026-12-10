@@ -8,6 +8,7 @@ import api, {
   updateTranscript, generateSummary,
 } from '../services/api'
 import ChatInterface from './ChatInterface'
+import CorrectionsCard from './CorrectionsCard'
 import { TagChip, TagEditor } from './Tags'
 import { formatRange, renderTranscriptText } from '../utils/time'
 
@@ -113,6 +114,16 @@ function TranscriptViewer({ transcripts, onTranscriptDeleted, onTranscriptChange
       if (ticket === opened.current) flash('Impossible de charger la transcription')
     } finally {
       if (ticket === opened.current) setLoading(false)
+    }
+  }
+
+  const reloadText = async () => {
+    const ticket = opened.current
+    try {
+      const content = await getTranscriptUtterances(selected.database_id)
+      if (ticket === opened.current) setData(content)
+    } catch {
+      flash('Impossible de recharger la transcription')
     }
   }
 
@@ -449,6 +460,10 @@ function TranscriptViewer({ transcripts, onTranscriptDeleted, onTranscriptChange
                   <div className="flex items-center justify-center py-12"><Loader2 className="w-8 h-8 animate-spin text-primary-600" /></div>
                 ) : (
                   <div className="space-y-5">
+                    {data.utterances?.length > 0 && (
+                      <CorrectionsCard key={selected.database_id} transcriptId={selected.database_id} onTextChanged={reloadText} />
+                    )}
+
                     {(data.summary || data.utterances?.length > 0) && (
                       <div className="bg-primary-50 dark:bg-primary-900/20 border border-primary-100 dark:border-primary-800/60 p-4 rounded-lg">
                         <div className="flex items-center justify-between mb-1">

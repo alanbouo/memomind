@@ -81,6 +81,8 @@ class Transcript(Base):
     archived = Column(Integer, default=0, nullable=False)  # 1 = hidden from the main history
     summary = Column(Text, nullable=True)  # short AI summary, written when the transcription completes
     suggested_tags = Column(Text, nullable=True)  # JSON list of tags the AI proposes, until accepted or dismissed
+    corrections = Column(Text, nullable=True)  # JSON list of words the AI thinks were misheard, until answered
+    correction_undo = Column(Text, nullable=True)  # JSON: what the last correction replaced, to undo it
     engine = Column(String, nullable=True)  # who transcribed it: "local" or "assemblyai"; null = before this was recorded
     
     # Relationships
@@ -237,6 +239,8 @@ _ADDED_COLUMNS = [
     ("user_settings", "auto_summary", "INTEGER NOT NULL DEFAULT 1"),
     ("api_keys", "can_organize", "INTEGER NOT NULL DEFAULT 0"),
     ("transcripts", "engine", "VARCHAR"),
+    ("transcripts", "corrections", "TEXT"),
+    ("transcripts", "correction_undo", "TEXT"),
     ("user_settings", "stt_fallback", "INTEGER NOT NULL DEFAULT 0"),
     ("user_settings", "vocabulary", "TEXT"),
 ]
