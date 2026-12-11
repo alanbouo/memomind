@@ -6,7 +6,7 @@ import { createSpeaker, unlockSpeech } from '../utils/speaker'
 
 const input = 'w-full px-3 py-2 rounded-lg text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white'
 const TOOLS = { search_memos: 'Je cherche dans vos mémos…', read_memo: 'Je lis un mémo…' }
-const STATUS = { listening: 'Je vous écoute', thinking: 'Je réfléchis…', speaking: 'Je parle (le micro attend)' }
+const STATUS = { listening: 'Je vous écoute', thinking: 'Je réfléchis…', speaking: 'Je parle (parlez pour m’interrompre)' }
 
 // Prototype: talk to it, it answers out loud.
 function VoiceAssistant({ enabled, voices = [] }) {
@@ -36,11 +36,13 @@ function VoiceAssistant({ enabled, voices = [] }) {
     setMessages(list)
   }
 
-  const interrupt = () => {
+  // from: when the person started talking over it, so that their sentence is kept.
+  const interrupt = (from) => {
     turn.current?.abort.abort()
     turn.current?.speaker.cancel()
     // Only if it was audible: otherwise this would discard what the person is still saying.
-    if (turn.current?.spoke) quietSince.current = Date.now()
+    if (from) quietSince.current = from - 1
+    else if (turn.current?.spoke) quietSince.current = Date.now()
     turn.current = null
     setLooking('')
     setStatus('listening')
@@ -129,7 +131,10 @@ function VoiceAssistant({ enabled, voices = [] }) {
     unlockSpeech()
     try {
       const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
-      const stopSegments = listen(mic, heard)
+      const stopSegments = listen(mic, heard, {
+        assistantSpeaking: () => Boolean(turn.current?.spoke),
+        onBarge: (from) => interrupt(from),
+      })
       stopListening.current = () => { stopSegments(); mic.getTracks().forEach((t) => t.stop()) }
       setRunning(true)
     } catch {
@@ -167,8 +172,8 @@ function VoiceAssistant({ enabled, voices = [] }) {
             {status === 'thinking' && <Loader2 className="w-4 h-4 animate-spin" />}
             {looking || STATUS[status]}
           </p>
-          {status !== 'listening' && (
-            <button onClick={interrupt} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
+          {status !== 'listening' && !running && (
+            <button onClick={() => interrupt()} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">
               <VolumeX className="w-4 h-4" />Couper
             </button>
           )}
