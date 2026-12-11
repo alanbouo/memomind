@@ -35,7 +35,7 @@ from api.auth import (
     create_refresh_token,
     decode_token
 )
-from api import guest_limit, live, llm, push, talk, transcription, voice
+from api import guest_limit, live, llm, push, speech, talk, transcription, voice
 from api.v1 import router as v1_router
 from api.prompts import PRESETS as PROMPT_PRESETS
 import json
@@ -1186,7 +1186,26 @@ def _live_user(db: Session = Depends(get_db), email: str = Depends(authenticate_
 
 @app.get("/live")
 def live_status(email: str = Depends(authenticate_token)):
-    return {"enabled": live.allowed(email) and transcription.local_configured() and bool(os.getenv("ANTHROPIC_API_KEY"))}
+    enabled = live.allowed(email) and transcription.local_configured() and bool(os.getenv("ANTHROPIC_API_KEY"))
+    # voices: the languages our server can speak. For the others the browser reads.
+    return {"enabled": enabled, **({"voices": speech.LANGUAGES} if enabled and speech.configured() else {})}
+
+
+class SpeakRequest(BaseModel):
+    text: str
+
+
+@app.post("/live/speak")
+def live_speak(body: SpeakRequest, user: User = Depends(_live_user)):
+    """One sentence read aloud, streamed as 16-bit mono PCM at 24 kHz."""
+    if not body.text.strip():
+        raise HTTPException(status_code=400, detail="Nothing to say")
+    try:
+        audio = speech.stream(body.text.strip())
+    except speech.SpeechUnavailable as e:
+        print(f"[SPEECH] Unavailable: {e}", flush=True)
+        raise HTTPException(status_code=503, detail="La voix du serveur ne répond pas")
+    return StreamingResponse(audio, media_type="audio/pcm", headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"})
 
 
 @app.post("/live/transcribe")

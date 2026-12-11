@@ -9,10 +9,13 @@ const MODES = [['talk', 'Je lui parle'], ['follow', 'Il m’accompagne']]
 
 function LivePage() {
   const [enabled, setEnabled] = useState(null)
+  const [voices, setVoices] = useState([]) // languages the server speaks
   const [mode, setMode] = useState(() => localStorage.getItem('live_mode') || 'talk')
 
   useEffect(() => {
-    api.get('/live').then((r) => setEnabled(r.data.enabled)).catch(() => setEnabled(false))
+    api.get('/live')
+      .then((r) => { setEnabled(r.data.enabled); setVoices(r.data.voices || []) })
+      .catch(() => setEnabled(false))
   }, [])
 
   const choose = (value) => {
@@ -39,7 +42,7 @@ function LivePage() {
 
         {enabled === false && <p className="text-sm text-red-600 dark:text-red-400">L’assistant en direct n’est pas activé pour ce compte.</p>}
 
-        {mode === 'talk' ? <VoiceAssistant enabled={enabled} /> : <LiveAssistant enabled={enabled} />}
+        {mode === 'talk' ? <VoiceAssistant enabled={enabled} voices={voices} /> : <LiveAssistant enabled={enabled} />}
       </div>
     </div>
   )

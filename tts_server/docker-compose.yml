@@ -1,0 +1,20 @@
+# Runs on the GPU machine, not on Coolify. See README.md.
+services:
+  tts:
+    build: .
+    image: memomind-tts
+    restart: unless-stopped
+    ports:
+      # Local only: how the API reaches it (private network, tunnel) is set up separately.
+      - "${TTS_BIND:-127.0.0.1}:${TTS_PORT:-8791}:8000"
+    environment:
+      - TTS_TOKEN=${TTS_TOKEN:?set TTS_TOKEN in .env}
+    volumes:
+      - ./models:/models
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]

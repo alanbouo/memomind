@@ -224,6 +224,18 @@ export const sendChatMessage = async (transcriptId, message) => {
 
 // Streams the answer: calls onText with each piece, resolves with the full text.
 // Falls back to a single request when the server has no streaming endpoint yet.
+// One sentence in the server's voice: a stream of 16-bit PCM
+export const fetchSpeech = async (text, signal) => {
+  const response = await fetch(`${API_BASE_URL}/live/speak`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+    body: JSON.stringify({ text }),
+    signal,
+  })
+  if (!response.ok || !response.body) throw new Error('No audio')
+  return response
+}
+
 // The voice assistant's answer, streamed: {"t": text}, {"tool": name}, {"done": true} or {"error": ...}
 export const streamTalk = async (messages, { onText, onTool, signal }) => {
   await api.get('/me') // refreshes an expired token through the interceptor

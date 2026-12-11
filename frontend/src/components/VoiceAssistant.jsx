@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react'
 import { Loader2, Mic, Square, VolumeX } from 'lucide-react'
 import api, { streamTalk } from '../services/api'
 import { listen } from '../utils/segmenter'
-import { createSpeaker } from '../utils/speaker'
+import { createSpeaker, unlockSpeech } from '../utils/speaker'
 
 const input = 'w-full px-3 py-2 rounded-lg text-sm border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white'
 const TOOLS = { search_memos: 'Je cherche dans vos mémos…', read_memo: 'Je lis un mémo…' }
 const STATUS = { listening: 'Je vous écoute', thinking: 'Je réfléchis…', speaking: 'Je parle (le micro attend)' }
 
 // Prototype: talk to it, it answers out loud.
-function VoiceAssistant({ enabled }) {
+function VoiceAssistant({ enabled, voices = [] }) {
   const [running, setRunning] = useState(false)
   const [status, setStatus] = useState('listening')
   const [messages, setMessages] = useState([])
@@ -21,6 +21,8 @@ function VoiceAssistant({ enabled }) {
   // The audio callbacks outlive renders: what they read lives in refs.
   const messagesRef = useRef([])
   const languageRef = useRef('fr')
+  const voicesRef = useRef(voices)
+  voicesRef.current = voices
   const turn = useRef(null) // the answer being written or spoken: { abort, speaker, spoke }
   const quietSince = useRef(0)
   const stopListening = useRef(null)
@@ -53,6 +55,7 @@ function VoiceAssistant({ enabled }) {
     const mine = () => turn.current === current
     current.speaker = createSpeaker({
       language: languageRef.current,
+      server: voicesRef.current.includes(languageRef.current),
       onStart: () => {
         if (!mine()) return
         current.spoke = true
@@ -123,7 +126,7 @@ function VoiceAssistant({ enabled }) {
 
   const start = async () => {
     setError('')
-    window.speechSynthesis.speak(new SpeechSynthesisUtterance('')) // browsers only let a click unlock speech
+    unlockSpeech()
     try {
       const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
       const stopSegments = listen(mic, heard)
@@ -137,6 +140,7 @@ function VoiceAssistant({ enabled }) {
   const send = (e) => {
     e.preventDefault()
     if (!question.trim()) return
+    unlockSpeech()
     respond([...messagesRef.current, { role: 'user', content: question.trim() }])
     setQuestion('')
   }

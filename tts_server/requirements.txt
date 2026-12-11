@@ -1,0 +1,4 @@
+moshi==0.2.13
+torch==2.9.1
+fastapi>=0.104
+uvicorn>=0.24
