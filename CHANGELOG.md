@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to the Voice Transcript project.
+All notable changes to MemoMind.
 
 ## [Unreleased] - Timestamp segmentation & deploy cache fix
 

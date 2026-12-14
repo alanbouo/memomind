@@ -1,11 +1,11 @@
 #!/bin/bash
 
-# Development startup script for Voice Transcript
+# Development startup script for MemoMind
 
 # Add common paths for ffmpeg
 export PATH="/usr/local/bin:/opt/homebrew/bin:$PATH"
 
-echo "🎙️ Starting Voice Transcript Development Environment"
+echo "🎙️ Starting MemoMind Development Environment"
 echo "=================================================="
 
 # Check if .env exists

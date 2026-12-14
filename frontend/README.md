@@ -1,113 +1,34 @@
-# Voice Transcript Frontend
+# MemoMind web app
 
-Modern React web interface for the Voice Transcript audio transcription service.
+React 18, Vite and Tailwind CSS client for the MemoMind API (`../api`). The mobile app in `../mobile` talks to the same API.
 
-## Features
+## Run
 
-- 🔐 Secure authentication with JWT tokens
-- 📤 Drag & drop file upload interface
-- 🎚️ Adjustable transcription quality (low/medium/high)
-- 📊 Real-time upload progress tracking
-- 📝 Transcript viewer with download options
-- 📱 Responsive design with TailwindCSS
-- 🎨 Modern UI with Lucide icons
+The API must be running (see the root README), then:
 
-## Tech Stack
-
-- **React 18** - UI framework
-- **Vite** - Build tool and dev server
-- **TailwindCSS** - Styling
-- **React Router** - Navigation
-- **Axios** - HTTP client
-- **Lucide React** - Icons
-
-## Prerequisites
-
-- Node.js >= 18
-- npm or yarn
-- Backend API running on port 8000
-
-## Installation
-
-1. Install dependencies:
 ```bash
-cd frontend
+cp .env.example .env     # VITE_API_URL=http://localhost:8000
 npm install
+npm run dev              # http://localhost:3000
 ```
 
-2. Create environment file:
+## Build
+
 ```bash
-cp .env.example .env
+npm run build            # static files in dist/
 ```
 
-3. Update `.env` with your API URL:
-```
-VITE_API_URL=http://localhost:8000
-```
+`VITE_API_URL` is read at **build time**, not at runtime: set it before building for production.
+`VITE_SITE_URL` is used to generate the sitemap and the canonical and social tags of each public page.
 
-## Development
-
-Start the development server:
-```bash
-npm run dev
-```
-
-The app will be available at `http://localhost:3000`
-
-## Build for Production
-
-Build the app:
-```bash
-npm run build
-```
-
-Preview production build:
-```bash
-npm run preview
-```
-
-## Project Structure
+## Layout
 
 ```
-frontend/
-├── src/
-│   ├── components/       # React components
-│   │   ├── Login.jsx     # Authentication page
-│   │   ├── Dashboard.jsx # Main dashboard
-│   │   ├── Upload.jsx    # File upload interface
-│   │   └── TranscriptViewer.jsx # Transcript display
-│   ├── services/
-│   │   └── api.js        # API client with interceptors
-│   ├── utils/
-│   │   └── auth.js       # Token management
-│   ├── App.jsx           # Main app component
-│   ├── main.jsx          # Entry point
-│   └── index.css         # Global styles
-├── public/               # Static assets
-└── package.json          # Dependencies
+src/
+├── components/   pages and panels (Login, Dashboard, TranscriptViewer, LiveAssistant, Legal…)
+├── services/     API client
+├── utils/        auth, SEO tags, live-assistant helpers
+├── seo-routes.json   title, description and text of each public route
+└── App.jsx       routes
+scripts/          sitemap and per-route static HTML, run after the build
 ```
-
-## Default Credentials
-
-- Username: `admin`
-- Password: `secret`
-
-(These can be changed in the backend `.env` file)
-
-## API Endpoints Used
-
-- `POST /token` - Authentication
-- `POST /refresh` - Token refresh
-- `POST /transcribe` - Upload and transcribe audio
-- `GET /transcripts/{id}` - Retrieve transcript
-- `GET /health` - Health check
-
-## Deployment
-
-The frontend can be deployed to:
-- Netlify
-- Vercel
-- AWS S3 + CloudFront
-- Any static hosting service
-
-Make sure to update the `VITE_API_URL` environment variable to point to your production API.

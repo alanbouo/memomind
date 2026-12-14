@@ -1,234 +1,102 @@
-# 🎙️ VOICE_TRANSCRIPT
+# MemoMind
 
-Automatic voice memo transcription service with speaker diarization, modern web interface, and structured export.
+Voice-memo transcription with speaker detection, and an AI you can ask questions about what was said.
 
-Powered by AssemblyAI's transcription API with FastAPI backend and React frontend.
-
----
-
-## 🚀 Features
-
-### Backend
-- 🔄 Converts `.m4a` audio files to `.mp3` mono 16 kHz with adjustable compression
-- ☁️ Uploads audio to AssemblyAI and transcribes in French with speaker labeling
-- 📝 Exports results as JSON (structured) and TXT (readable)
-- 🔐 JWT-based authentication with refresh tokens
-- 🌐 RESTful API with CORS support
-
-### Frontend
-- 📤 Drag & drop file upload interface
-- 🎚️ Quality selector (low/medium/high)
-- 📊 Real-time upload progress
-- 📝 Transcript viewer with download options
-- 🎨 Modern, responsive UI with TailwindCSS
-- 🔒 Secure authentication flow
+**Open source (AGPL-3.0), so you can check what happens to your audio.**
+Web app: [memomind.space](https://memomind.space) · iOS app: [App Store](https://apps.apple.com/fr/app/memomind-m%C3%A9mos-vocaux-ia/id6825675614)
 
 ---
 
-## 🧰 Requirements
+## What it does
 
-- Python ≥ 3.9
-- An [AssemblyAI account](https://www.assemblyai.com/) with an API key
-- `ffmpeg` installed (`brew install ffmpeg` on macOS, `apt install ffmpeg` on Linux)
+- **Transcribes** recordings (any audio format `ffmpeg` can read) with speaker labels and timestamps.
+- **Summarises** each memo: title, short summary, tags.
+- **Chat** with a memo, or search across all of them.
+- **Suggests corrections** for words that were probably misheard, using your own vocabulary list.
+- **Live assistant** (`/live`): record a meeting while an assistant follows along; keep the conversation as a memo.
+- **Export** to TXT, JSON or a ZIP of everything.
+- **Integrations**: personal API keys, an [MCP server](mcp_server/server.py) so an AI agent can read your memos, and signed [webhooks](docs/WEBHOOKS.md) (n8n, Make, Zapier…).
+- **Sign in** with Google, Apple, or an e-mailed 6-digit code. No passwords.
 
----
+## Where your data goes
 
-## 📦 Installation
+| Data | What happens |
+|---|---|
+| **Audio** | Transcribed, then deleted as soon as the transcript is ready (and purged at startup if a crash left a file behind). |
+| **Transcription** | Done on our own server with Whisper large-v3-turbo and pyannote ([`stt_server/`](stt_server/), two short files). If no self-hosted server is configured, the audio goes to AssemblyAI instead. |
+| **Text** | Stored in the database. Sent to Anthropic when you use summaries, chat or suggested corrections. Never the audio. |
 
-### Quick Start with Docker (Recommended)
+The full, current version is the in-app [privacy page](https://memomind.space/privacy). To verify the audio claim, read `run_transcription` in [`api/app.py`](api/app.py) and [`stt_server/app.py`](stt_server/app.py): the second one logs only durations.
 
-1. Clone and configure:
-```bash
-git clone <your-repo>
-cd voice_transcript
-cp .env.example .env
-# Edit .env and add your AssemblyAI API key
+## Repository layout
+
+```
+api/            FastAPI backend (auth, transcripts, chat, live assistant, webhooks)
+frontend/       React + Vite + Tailwind web app
+mobile/         Expo / React Native app (iOS, Android)
+stt_server/     Self-hosted transcription service (Whisper + pyannote, NVIDIA GPU)
+mcp_server/     MCP server giving an AI agent read access to your memos
+scripts/        Transcription core, command-line tool, migrations, tests
+docs/           Deployment, authentication, API keys, webhooks, AI chat
 ```
 
-2. Run with Docker Compose:
+## Run it yourself
+
+You need Python 3.9+, Node.js, `ffmpeg`, and an API key for each service you turn on:
+[AssemblyAI](https://www.assemblyai.com/) (transcription, unless you host `stt_server`)
+and [Anthropic](https://console.anthropic.com/) (summaries and chat).
+
 ```bash
-docker-compose up
-```
+git clone https://github.com/alanbouo/memomind.git
+cd memomind
+cp .env.example .env     # fill in AAI_API_KEY, ANTHROPIC_API_KEY and JWT_SECRET
 
-Access the app at `http://localhost:3000`
-
-### Manual Installation
-
-#### Backend Setup
-
-1. Install Python dependencies:
-```bash
-python -m venv .venv
-source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+# Backend, on http://localhost:8000
+python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-```
-
-2. Install ffmpeg:
-```bash
-# macOS
-brew install ffmpeg
-
-# Ubuntu/Debian
-sudo apt install ffmpeg
-```
-
-3. Configure environment:
-```bash
-cp .env.example .env
-# Edit .env and add your credentials
-```
-
-4. Start the API server:
-```bash
 uvicorn api.app:app --reload
+
+# Web app, on http://localhost:3000
+cd frontend && cp .env.example .env && npm install && npm run dev
 ```
 
-API will be available at `http://localhost:8000`
+`JWT_SECRET` has no default and the API refuses to start without it:
+generate one with `openssl rand -hex 32`. Without a `RESEND_API_KEY`, the sign-in code is printed in the API log.
 
-#### Frontend Setup
+Or with Docker: `docker compose up`. A step-by-step version is in [docs/QUICK_START.md](docs/QUICK_START.md); production setups are in
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/COOLIFY_DEPLOYMENT.md](docs/COOLIFY_DEPLOYMENT.md).
 
-1. Install Node.js dependencies:
-```bash
-cd frontend
-npm install
-```
+To host the transcription yourself, see [stt_server/README.md](stt_server/README.md).
 
-2. Configure environment:
-```bash
-cp .env.example .env
-# Set VITE_API_URL=http://localhost:8000
-```
-
-3. Start development server:
-```bash
-npm run dev
-```
-
-Frontend will be available at `http://localhost:3000`
-
----
-
-## ▶️ Usage
-
-### Web Interface
-
-1. Open `http://localhost:3000` in your browser
-2. Login with default credentials (admin/secret)
-3. Drag and drop an audio file or click to browse
-4. Select quality and click "Start Transcription"
-5. View and download results
-
-### Command Line (Legacy)
-
-Drop a voice memo in `inputs/` and run:
+### Command line
 
 ```bash
-python scripts/main.py my_memo.m4a [quality]
+python scripts/main.py my_memo.m4a [high|medium|low]
 ```
 
-Quality options: `high` (128k), `medium` (96k), `low` (64k)
+### Tests
 
----
+Each file in `scripts/` named `test_*.py` runs on its own, with the model and transcription stubbed:
 
-## 📂 Project Structure
-
-```
-voice_transcript/
-├── api/                   # FastAPI backend
-│   └── app.py            # API endpoints and auth
-├── frontend/             # React web interface
-│   ├── src/
-│   │   ├── components/   # React components
-│   │   ├── services/     # API client
-│   │   └── utils/        # Auth helpers
-│   └── package.json
-├── scripts/              # Core transcription logic
-│   ├── main.py          # CLI entry point
-│   ├── transcribe.py    # AssemblyAI integration
-│   └── export.py        # Output formatting
-├── utils/               # Audio conversion utilities
-├── inputs/              # Upload directory
-├── outputs/             # Generated transcripts
-├── .env                 # Environment config
-├── requirements.txt     # Python dependencies
-├── Dockerfile           # Backend container
-├── docker-compose.yml   # Full stack orchestration
-└── DEPLOYMENT.md        # Deployment guide
+```bash
+python scripts/test_live.py
 ```
 
----
+## Documentation
 
-## 🧪 Sample `.txt` Output
+- [Authentication](docs/AUTHENTICATION.md)
+- [API keys](docs/API_KEYS.md) (French)
+- [Webhooks](docs/WEBHOOKS.md)
+- [AI chat](docs/AI_CHAT_FEATURE.md)
+- [Deployment](docs/DEPLOYMENT.md), [Coolify](docs/COOLIFY_DEPLOYMENT.md)
+- [Changelog](CHANGELOG.md)
 
-```
-[00:00] Speaker A ▶ Hello, I’m calling about the maintenance contract.
-[00:04] Speaker B ▶ Sure, could you give me your case number?
-```
+## Contributing and security
 
-In the web app, every utterance shows its `MM:SS - MM:SS` span; the
-**Timestamps** toggle in the transcript view controls the display, the
-*Copy transcript* button and the TXT download
-(`GET /transcripts/{id}?format=txt&timestamps=true`).
-
-Single-speaker recordings (podcasts, dictation, monologues) come back from
-AssemblyAI as one long utterance, since utterances group consecutive words by
-speaker. Those are split into ~30 second segments on sentence boundaries, so a
-timestamp appears regularly rather than once at `00:00`.
-
----
-
-## 🔔 Webhooks
-
-MemoMind can POST a signed JSON event to an endpoint of your choice
-(n8n, Make, Zapier, your own API) when:
-
-- a user signs up — `user.registered`
-- a transcription is requested — `transcription.requested`
-  (plus `transcription.completed` / `transcription.failed`)
-
-Set `WEBHOOK_URL` (or `WEBHOOK_SIGNUP_URL` / `WEBHOOK_TRANSCRIPTION_URL`) and
-`WEBHOOK_SECRET` in your `.env`. Full payloads, headers and signature
-verification: [WEBHOOKS.md](WEBHOOKS.md).
-
----
-
-## 🚀 Deployment
-
-See [DEPLOYMENT.md](DEPLOYMENT.md) for detailed deployment instructions including:
-- Docker deployment
-- VPS/Cloud hosting (AWS, GCP, Azure)
-- Platform services (Netlify, Vercel, Railway, Render)
-- Production configuration
-- Security best practices
-
-## 📱 Mobile App (Coming Soon)
-
-- [ ] iOS native app with Swift/SwiftUI
-- [ ] In-app audio recording
-- [ ] Offline mode support
-- [ ] Push notifications
-
-## 🔒 User Registration
-
-The app now supports **user registration**! When you first access the login page:
-
-1. Click "Don't have an account? Create one"
-2. Enter a username and password (email is optional)
-3. Click "Create Account"
-4. Log in with your new credentials
-
-All passwords are securely hashed with bcrypt, and user data is stored in a local SQLite database.
-
----
-
-## 🙌 Credits
-
-This project uses:
-- [`assemblyai`](https://pypi.org/project/assemblyai/)
-- [`tqdm`](https://github.com/tqdm/tqdm)
-- `ffmpeg` for audio processing
+Issues and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+To report a vulnerability, read [SECURITY.md](SECURITY.md) first.
 
 ## License
 
-Source code under the [GNU Affero General Public License v3.0](LICENSE). You can read it, run your own copy
-and change it; if you offer a modified version as a service, you must publish your changes under the same license.
+[GNU Affero General Public License v3.0](LICENSE). You can read it, run your own copy and change it;
+if you offer a modified version as a service, you must publish your changes under the same license.

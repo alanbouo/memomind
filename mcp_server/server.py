@@ -1,6 +1,6 @@
 """
 Serveur MCP (stdio) donnant à un agent IA accès aux transcriptions MemoMind de son
-propriétaire, via une clé d'API (voir API_KEYS.md) : lecture, et rangement si la clé
+propriétaire, via une clé d'API (voir docs/API_KEYS.md) : lecture, et rangement si la clé
 a le droit « organiser ». Aucune suppression.
 
 Variables d'environnement :

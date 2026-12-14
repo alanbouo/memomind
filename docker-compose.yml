@@ -13,8 +13,6 @@ services:
       - AAI_API_KEY=${AAI_API_KEY}
       - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY}
       - JWT_SECRET=${JWT_SECRET}
-      - APP_USER=${APP_USER}
-      - APP_PASS=${APP_PASS}
       - CORS_ORIGINS=http://localhost:3000
     command: uvicorn api.app:app --host 0.0.0.0 --port 8000 --reload
 

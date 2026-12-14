@@ -81,7 +81,7 @@ If you already have users in local SQLite database:
 pip install psycopg2-binary
 
 # Run migration script
-python migrate_to_postgres.py postgresql://user:pass@host:5432/db
+python scripts/migrate_to_postgres.py postgresql://user:pass@host:5432/db
 ```
 
 ## ✅ What Changed in Your Code
@@ -143,7 +143,7 @@ No code changes needed! 🎉
 ## 📚 Full Documentation
 
 - Complete guide: `COOLIFY_DEPLOYMENT.md`
-- Migration details: `migrate_to_postgres.py`
+- Migration details: `scripts/migrate_to_postgres.py`
 - General deployment: `DEPLOYMENT.md`
 
 ---

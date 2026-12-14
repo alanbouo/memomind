@@ -97,7 +97,7 @@ When you first visit the app:
 ## Next Steps
 
 ### Development
-- See `frontend/README.md` for frontend development
+- See `../frontend/README.md` for frontend development
 - Check `DEPLOYMENT.md` for production deployment
 - API documentation at http://localhost:8000/docs
 
@@ -138,7 +138,7 @@ cd frontend && rm -rf dist node_modules && npm install
 
 ## Getting Help
 
-- Check `README.md` for detailed documentation
+- Check the root `README.md` for detailed documentation
 - See `DEPLOYMENT.md` for deployment guides
 - Review `api/app.py` for API endpoints
 - Check browser console and terminal logs for errors
