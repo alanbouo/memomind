@@ -50,3 +50,6 @@ test_upload.sh
 # Secrets et modèles du service de transcription
 stt_server/hf_token
 stt_server/models/
+
+# Notes de suivi internes (restent sur le disque, hors du dépôt public)
+PLAN.md
