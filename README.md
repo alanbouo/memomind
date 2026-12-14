@@ -227,3 +227,8 @@ This project uses:
 - [`assemblyai`](https://pypi.org/project/assemblyai/)
 - [`tqdm`](https://github.com/tqdm/tqdm)
 - `ffmpeg` for audio processing
+
+## License
+
+Source code under the [GNU Affero General Public License v3.0](LICENSE). You can read it, run your own copy
+and change it; if you offer a modified version as a service, you must publish your changes under the same license.

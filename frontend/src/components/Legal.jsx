@@ -71,6 +71,55 @@ function Legal() {
               </section>
 
               <section className="mb-8">
+                <h2 className="text-xl font-semibold text-gray-900 mb-3">Where Your Data Goes</h2>
+                <p className="text-gray-600 mb-4">
+                  One line per kind of data: where it goes and how long it stays. This describes a registered account; a guest has no account and nothing is kept (see below).
+                </p>
+                <div className="overflow-x-auto mb-4">
+                  <table className="w-full text-sm text-left text-gray-600 border border-gray-200">
+                    <thead className="bg-gray-50 text-gray-900">
+                      <tr>
+                        <th className="p-3 border-b border-gray-200">Data</th>
+                        <th className="p-3 border-b border-gray-200">Where it goes</th>
+                        <th className="p-3 border-b border-gray-200">How long it stays</th>
+                      </tr>
+                    </thead>
+                    <tbody className="align-top">
+                      <tr className="border-b border-gray-200">
+                        <td className="p-3"><strong>Audio of a recording</strong></td>
+                        <td className="p-3">{local ? 'Our application server, then our own transcription server. Not sent to anyone else, unless you turned on the AssemblyAI backup.' : 'Our application server, then AssemblyAI.'}</td>
+                        <td className="p-3">Deleted when the transcription ends{local && '; if our transcription server is down, for about an hour at most'}. We have no copy.</td>
+                      </tr>
+                      <tr className="border-b border-gray-200">
+                        <td className="p-3"><strong>Audio of the live assistant</strong></td>
+                        <td className="p-3">{local ? 'Our transcription server, a few seconds at a time. The text that was heard is sent to Anthropic, which suggests what to say.' : 'Not available.'}</td>
+                        <td className="p-3">Deleted as soon as each piece is transcribed.</td>
+                      </tr>
+                      <tr className="border-b border-gray-200">
+                        <td className="p-3"><strong>Transcript text</strong></td>
+                        <td className="p-3">Our database. Also sent to Anthropic for the AI chat, and for the title, summary and word suggestions (you can turn those last three off in your settings).</td>
+                        <td className="p-3">Until you delete it or your account. Live conversations are saved only if you choose to.</td>
+                      </tr>
+                      <tr className="border-b border-gray-200">
+                        <td className="p-3"><strong>Chat messages</strong></td>
+                        <td className="p-3">Our database, and Anthropic to answer you.</td>
+                        <td className="p-3">Until you delete them or your account.</td>
+                      </tr>
+                      <tr>
+                        <td className="p-3"><strong>Email address</strong></td>
+                        <td className="p-3">Our database, and Resend to send your sign-in code.</td>
+                        <td className="p-3">Until you delete your account.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p className="text-gray-600">
+                  So: your <strong>voice</strong> is not kept anywhere, but the <strong>text</strong> of what you said is, and some of it
+                  goes to Anthropic when you use the AI features.
+                </p>
+              </section>
+
+              <section className="mb-8">
                 <h2 className="text-xl font-semibold text-gray-900 mb-3">Data We Collect</h2>
                 
                 <h3 className="text-lg font-medium text-gray-800 mt-4 mb-2">For Registered Users</h3>
@@ -162,6 +211,27 @@ function Legal() {
                   <li><strong>Sign-in codes:</strong> Valid for a few minutes, then unusable</li>
                   <li><strong>Account data:</strong> Retained until you delete your account</li>
                 </ul>
+              </section>
+
+              <section className="mb-8">
+                <h2 className="text-xl font-semibold text-gray-900 mb-3">Check It Yourself</h2>
+                <p className="text-gray-600 mb-4">
+                  MemoMind's source code is public, under the GNU Affero General Public License. You do not have to take our word for what happens to your audio:
+                </p>
+                <ul className="list-disc list-inside text-gray-600 space-y-2 mb-4">
+                  <li>
+                    <a href="https://github.com/alanbouo/memomind/tree/main/stt_server" className="text-primary-800 hover:underline" target="_blank" rel="noopener noreferrer">stt_server/</a>
+                    {' '}is the whole transcription server (two short files, about 140 lines): the audio is written to a temporary file, transcribed, and the file is removed. The only thing it logs is how long a transcription took, never what was said.
+                  </li>
+                  <li>
+                    <a href="https://github.com/alanbouo/memomind/blob/main/api/app.py" className="text-primary-800 hover:underline" target="_blank" rel="noopener noreferrer">api/app.py</a>
+                    {' '}deletes the uploaded audio when the transcription ends, whether it succeeded or failed (look for <code>run_transcription</code>), and clears anything a restart left behind when it starts.
+                  </li>
+                  <li>You can run your own copy of MemoMind on your own machines, so that nothing goes through ours.</li>
+                </ul>
+                <p className="text-gray-600">
+                  Reading the code shows what it does. It cannot show that our server runs exactly this code, so this is a way to check our claims, not a substitute for trusting us.
+                </p>
               </section>
 
               <section className="mb-8">
