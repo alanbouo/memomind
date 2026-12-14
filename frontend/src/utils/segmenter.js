@@ -6,10 +6,6 @@ const PAUSE_MS = 700 // silence that ends a piece
 const MAX_MS = 14000 // someone who never pauses
 const MIN_VOICED_MS = 350 // shorter is a cough or a click
 const PRE_ROLL = 3 // frames kept from before the voice started
-// Talking over the assistant: louder than what the microphone picks up of its own voice.
-const BARGE_MIN = 0.03
-const BARGE_RATIO = 3
-const BARGE_FRAMES = 2 // about a quarter of a second
 
 const frameMs = (FRAME / RATE) * 1000
 
@@ -27,9 +23,7 @@ function toWav(frames) {
 }
 
 // onSegment(wavBlob, startedAt, voiceEndedAt). Returns a function that stops listening.
-// While assistantSpeaking() is true, a voice that rises above the assistant's own echo calls
-// onBarge(startedAt) and the piece being recorded starts over from that voice.
-export function listen(stream, onSegment, { assistantSpeaking = () => false, onBarge = () => {} } = {}) {
+export function listen(stream, onSegment) {
   const context = new AudioContext({ sampleRate: RATE })
   const source = context.createMediaStreamSource(stream)
   const processor = context.createScriptProcessor(FRAME, 1, 1)
@@ -39,9 +33,6 @@ export function listen(stream, onSegment, { assistantSpeaking = () => false, onB
   let silent = 0
   let startedAt = 0
   let floor = 0.004 // background noise level, adjusted while nobody speaks
-  let recent = [] // the last few frames, whatever happens
-  let echo = 0 // how loud the assistant's own voice comes back through the microphone
-  let loud = 0
 
   const flush = () => {
     if (voiced >= MIN_VOICED_MS) onSegment(toWav(frames), startedAt, Date.now() - silent)
@@ -54,25 +45,6 @@ export function listen(stream, onSegment, { assistantSpeaking = () => false, onB
     const frame = new Float32Array(event.inputBuffer.getChannelData(0))
     const level = Math.sqrt(frame.reduce((sum, s) => sum + s * s, 0) / frame.length)
     const speaking = level > Math.max(0.01, floor * 3)
-    recent = [...recent, frame].slice(-(BARGE_FRAMES + PRE_ROLL))
-
-    if (assistantSpeaking()) {
-      if (level > Math.max(BARGE_MIN, echo * BARGE_RATIO)) loud += 1
-      else { loud = 0; echo = echo * 0.9 + level * 0.1 }
-      if (loud >= BARGE_FRAMES) {
-        frames = recent.slice(-(loud + 1)) // the echo before this is not part of the sentence
-        before = []
-        voiced = loud * frameMs
-        silent = 0
-        startedAt = Date.now() - loud * frameMs
-        loud = 0
-        onBarge(startedAt)
-        return
-      }
-    } else {
-      loud = 0
-      echo = 0
-    }
     if (!frames.length) {
       if (!speaking) {
         floor = floor * 0.95 + level * 0.05

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Loader2, Mic, Square } from 'lucide-react'
 import api from '../services/api'
 import { listen } from '../utils/segmenter'
@@ -22,6 +23,7 @@ function LiveAssistant({ enabled }) {
   const [question, setQuestion] = useState('')
   const [thinking, setThinking] = useState(false)
   const [error, setError] = useState('')
+  const [saved, setSaved] = useState('') // '' = not asked yet, 'saving', 'done', 'declined'
   // The audio callbacks outlive renders: what they read lives in refs.
   const linesRef = useRef([])
   const cardsRef = useRef([])
@@ -97,8 +99,29 @@ function LiveAssistant({ enabled }) {
     setRunning(false)
   }
 
+  // The conversation as text, to keep it with the other memos. Never the audio: it is not kept.
+  const saveAsMemo = async () => {
+    const heard = linesRef.current
+    setSaved('saving')
+    setError('')
+    try {
+      await api.post('/transcripts/import', {
+        filename: `Conversation du ${new Date(startedAt.current).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' })}`,
+        text: heard.map((l) => `${l.who}: ${l.text}`).join('\n'),
+        json_response: {
+          utterances: heard.map((l, i) => ({ speaker: l.who, text: l.text, start: l.at, end: heard[i + 1]?.at ?? l.at + 2000 })),
+        },
+      })
+      setSaved('done')
+    } catch (e) {
+      setSaved('')
+      setError(e.response?.data?.detail || "L'enregistrement a échoué")
+    }
+  }
+
   const start = async () => {
     setError('')
+    setSaved('')
     const streams = []
     try {
       const mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
@@ -142,7 +165,7 @@ function LiveAssistant({ enabled }) {
               <input type="checkbox" className="mt-1" checked={withTab} onChange={(e) => setWithTab(e.target.checked)} />
               <span>Je suis en visio dans un onglet : capter aussi son son (Chrome, casque conseillé)</span>
             </label>
-            <p className="text-xs text-gray-500 dark:text-gray-400">Prévenez votre interlocuteur. L’audio est transcrit sur nos serveurs sans être conservé ; le texte est envoyé à l’IA. Rien n’est enregistré.</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400">Prévenez votre interlocuteur. L’audio est transcrit sur nos serveurs sans être conservé ; le texte est envoyé à l’IA. Rien n’est enregistré, sauf si vous choisissez de garder le texte à la fin.</p>
           </div>
         )}
 
@@ -184,6 +207,24 @@ function LiveAssistant({ enabled }) {
             </div>
           ))}
         </div>
+
+        {!running && lines.length > 0 && saved !== 'declined' && (
+          <div className="bg-white dark:bg-gray-800 p-4 rounded-lg space-y-3">
+            {saved === 'done' ? (
+              <p className="text-sm text-gray-800 dark:text-gray-200">Conversation enregistrée dans vos mémos (le texte seulement, sans l’audio). <Link to="/" className="underline">Voir mes mémos</Link></p>
+            ) : (
+              <>
+                <p className="text-sm text-gray-800 dark:text-gray-200">Garder cette conversation comme mémo ? Seul le texte est enregistré, avec un titre et un résumé.</p>
+                <div className="flex gap-2">
+                  <button onClick={saveAsMemo} disabled={saved === 'saving'} className="px-4 py-2 rounded-lg font-bold bg-primary-600 text-gray-900 disabled:opacity-50">
+                    {saved === 'saving' ? 'Enregistrement…' : 'Enregistrer'}
+                  </button>
+                  <button onClick={() => setSaved('declined')} className="px-4 py-2 rounded-lg bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300">Non merci</button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
 
         {lines.length > 0 && (
           <details className="text-sm text-gray-600 dark:text-gray-400">

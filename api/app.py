@@ -35,7 +35,7 @@ from api.auth import (
     create_refresh_token,
     decode_token
 )
-from api import guest_limit, live, llm, push, speech, talk, transcription, voice
+from api import guest_limit, live, llm, push, transcription, voice
 from api.v1 import router as v1_router
 from api.prompts import PRESETS as PROMPT_PRESETS
 import json
@@ -1186,26 +1186,7 @@ def _live_user(db: Session = Depends(get_db), email: str = Depends(authenticate_
 
 @app.get("/live")
 def live_status(email: str = Depends(authenticate_token)):
-    enabled = live.allowed(email) and transcription.local_configured() and bool(os.getenv("ANTHROPIC_API_KEY"))
-    # voices: the languages our server can speak. For the others the browser reads.
-    return {"enabled": enabled, **({"voices": speech.LANGUAGES} if enabled and speech.configured() else {})}
-
-
-class SpeakRequest(BaseModel):
-    text: str
-
-
-@app.post("/live/speak")
-def live_speak(body: SpeakRequest, user: User = Depends(_live_user)):
-    """One sentence read aloud, streamed as 16-bit mono PCM at 24 kHz."""
-    if not body.text.strip():
-        raise HTTPException(status_code=400, detail="Nothing to say")
-    try:
-        audio = speech.stream(body.text.strip())
-    except speech.SpeechUnavailable as e:
-        print(f"[SPEECH] Unavailable: {e}", flush=True)
-        raise HTTPException(status_code=503, detail="La voix du serveur ne répond pas")
-    return StreamingResponse(audio, media_type="audio/pcm", headers={"X-Accel-Buffering": "no", "Cache-Control": "no-store"})
+    return {"enabled": live.allowed(email) and transcription.local_configured() and bool(os.getenv("ANTHROPIC_API_KEY"))}
 
 
 @app.post("/live/transcribe")
@@ -1246,37 +1227,6 @@ def live_assist(body: LiveAssist, user: User = Depends(_live_user)):
     except Exception as e:
         print(f"[LIVE] Assist failed: {type(e).__name__}", flush=True)
         raise HTTPException(status_code=502, detail="L'assistant n'a pas répondu")
-
-
-class TalkMessage(BaseModel):
-    role: str
-    content: str
-
-
-class TalkRequest(BaseModel):
-    messages: list[TalkMessage]
-
-
-@app.post("/live/talk")
-def live_talk(body: TalkRequest, user: User = Depends(_live_user)):
-    """Answer the person talking to the assistant, streamed as newline-delimited JSON:
-    {"t": text}, {"tool": name} while it searches their memos, then {"done": true} or {"error": ...}."""
-    history = [{"role": m.role, "content": m.content[:4000]} for m in body.messages if m.role in ("user", "assistant")]
-    if not history or history[-1]["role"] != "user":
-        raise HTTPException(status_code=400, detail="Nothing to answer")
-    user_id = user.id  # the database session is closed by the time the answer streams
-
-    def events():
-        try:
-            for event in talk.answer(user_id, history):
-                yield json.dumps(event, ensure_ascii=False) + "\n"
-        except Exception as e:
-            print(f"[TALK] Failed: {type(e).__name__}: {e}", flush=True)
-            yield json.dumps({"error": "L'assistant n'a pas répondu"}) + "\n"
-            return
-        yield json.dumps({"done": True}) + "\n"
-
-    return StreamingResponse(events(), media_type="application/x-ndjson", headers={"X-Accel-Buffering": "no", "Cache-Control": "no-cache"})
 
 
 class SpeakerUpdate(BaseModel):

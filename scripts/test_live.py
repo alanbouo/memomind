@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 from api import live, transcription
 from api.app import app
 from api.auth import create_access_token
-from api.database import SessionLocal, User
+from api.database import SessionLocal, Transcript, User
 
 client = TestClient(app)
 
@@ -85,6 +85,23 @@ def test_assist_passes_the_conversation_on():
     body = {"lines": [{"who": "Interlocuteur", "text": "Combien ?"}], "context": "appel client"}
     assert client.post("/live/assist", json=body, headers=auth("yes@example.com")).json()["type"] == "attente"
     assert got == {"lines": body["lines"], "context": "appel client", "ask": ""}
+
+
+def test_a_conversation_can_be_kept_as_a_memo():
+    lines = [("Moi", "Bonjour, merci d'avoir répondu.", 0), ("Interlocuteur", "Combien pour dix personnes ?", 4000)]
+    body = {
+        "filename": "Conversation du 13 décembre",
+        "text": "\n".join(f"{who}: {text}" for who, text, _ in lines),
+        "json_response": {"utterances": [
+            {"speaker": who, "text": text, "start": at, "end": at + 2000} for who, text, at in lines]},
+    }
+    r = client.post("/transcripts/import", json=body, headers=auth("yes@example.com"))
+    assert r.status_code == 200
+    db = SessionLocal()
+    row = db.query(Transcript).filter(Transcript.id == r.json()["database_id"]).one()
+    assert row.status == "completed" and "Interlocuteur: Combien pour dix personnes ?" in row.text_content
+    assert row.user.email == "yes@example.com"
+    db.close()
 
 
 if __name__ == "__main__":
