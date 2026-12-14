@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { Mail, KeyRound, ArrowRight, Zap, Clock, MessageSquare, Shield, Smartphone } from 'lucide-react'
+import { Mail, KeyRound, ArrowRight, Zap, Clock, MessageSquare, Shield, Smartphone, Github, Code2, Server, Scale } from 'lucide-react'
 import { requestEmailCode, verifyEmailCode } from '../services/api'
 import { setToken, setRefreshToken } from '../utils/auth'
 import { useRouteSeo } from '../utils/seo'
 import { useLocalTranscription } from '../utils/features'
+
+const REPO = 'https://github.com/alanbouo/memomind'
 
 function Login({ setIsAuthenticated, setGuestMode }) {
   useRouteSeo('/login')
@@ -89,6 +91,15 @@ function Login({ setIsAuthenticated, setGuestMode }) {
               
               {/* Auth buttons in header */}
               <div className="flex items-center gap-3">
+                <a
+                  href={REPO}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hidden sm:flex items-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors"
+                >
+                  <Github className="w-4 h-4" />
+                  GitHub
+                </a>
                 <button
                   onClick={() => goToView('login')}
                   className="px-4 py-2 text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors"
@@ -110,11 +121,22 @@ function Login({ setIsAuthenticated, setGuestMode }) {
         <main className="flex-1 flex items-center justify-center px-4 py-12">
           <div className="max-w-2xl w-full text-center">
             {/* Hero Text */}
+            <a
+              href={REPO}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-3 py-1 mb-5 rounded-full bg-white border border-gray-200 text-sm text-gray-700 hover:border-gray-400 transition-colors"
+            >
+              <Github className="w-4 h-4" />
+              Open source · AGPL-3.0
+              <ArrowRight className="w-3.5 h-3.5" />
+            </a>
             <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-4">
               Chat with Your Voice Memos
             </h1>
             <p className="text-lg text-gray-600 mb-8">
               Turn your recordings into searchable transcripts and have AI conversations about what was said.
+              The code is open: you can check what happens to your audio.
             </p>
 
             {local && (
@@ -126,6 +148,8 @@ function Login({ setIsAuthenticated, setGuestMode }) {
                 <ul className="text-sm text-green-700 space-y-1">
                   <li><strong>Transcribed in-house</strong>, on our own servers, not by an outside transcription service.</li>
                   <li><strong>Audio deleted right away</strong>, as soon as your transcript is ready.</li>
+                  <li><strong>Open source</strong>: the code that handles your audio is{' '}
+                    <a href={REPO} target="_blank" rel="noopener noreferrer" className="underline">public on GitHub</a>.</li>
                 </ul>
                 <p className="text-xs text-green-700 mt-2">
                   AI summaries and chat send the text, never the audio, to our AI provider.{' '}
@@ -201,6 +225,52 @@ function Login({ setIsAuthenticated, setGuestMode }) {
               </div>
             </div>
 
+            {/* Open source */}
+            <section className="bg-white rounded-xl p-6 mb-8 text-left">
+              <h2 className="text-xl font-semibold text-gray-900 mb-2">Open source, so you can check</h2>
+              <p className="text-sm text-gray-600 mb-5">
+                MemoMind's code is public under the GNU AGPL-3.0: the web app, the mobile app, the API and the server that transcribes your audio.
+                You do not have to take our word for what happens to your recordings.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-5">
+                <a href={`${REPO}/tree/main/stt_server`} target="_blank" rel="noopener noreferrer" className="block rounded-lg border border-gray-200 p-4 hover:border-gray-400 transition-colors">
+                  <Code2 className="w-5 h-5 text-primary-800 dark:text-primary-400 mb-2" />
+                  <h3 className="font-medium text-gray-900 mb-1">Read the code</h3>
+                  <p className="text-sm text-gray-500">The transcription server is two short files. Audio goes in, text comes out, the file is removed.</p>
+                </a>
+                <Link to="/privacy" className="block rounded-lg border border-gray-200 p-4 hover:border-gray-400 transition-colors">
+                  <Shield className="w-5 h-5 text-green-600 mb-2" />
+                  <h3 className="font-medium text-gray-900 mb-1">See where data goes</h3>
+                  <p className="text-sm text-gray-500">Audio, text, chat, email: what is kept, where it is sent, and for how long.</p>
+                </Link>
+                <a href={REPO} target="_blank" rel="noopener noreferrer" className="block rounded-lg border border-gray-200 p-4 hover:border-gray-400 transition-colors">
+                  <Server className="w-5 h-5 text-purple-600 mb-2" />
+                  <h3 className="font-medium text-gray-900 mb-1">Run your own</h3>
+                  <p className="text-sm text-gray-500">Deploy it on your own server, with deployment notes in the repository.</p>
+                </a>
+              </div>
+              <div className="flex flex-wrap items-center gap-3">
+                <a
+                  href={REPO}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-4 py-2 bg-gray-900 text-white text-sm font-medium rounded-lg hover:bg-black transition-colors"
+                >
+                  <Github className="w-4 h-4" />
+                  View on GitHub
+                </a>
+                <a
+                  href={`${REPO}/blob/main/LICENSE`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900"
+                >
+                  <Scale className="w-4 h-4" />
+                  AGPL-3.0 license
+                </a>
+              </div>
+            </section>
+
             {/* Secondary CTAs */}
             <div className="flex items-center justify-center gap-4">
               <span className="text-gray-500">Want full features?</span>
@@ -228,11 +298,12 @@ function Login({ setIsAuthenticated, setGuestMode }) {
               <div className="flex items-center gap-2">
                 <span className="font-medium text-gray-700">MemoMind</span>
                 <span>|</span>
-                <span>© 2025 <a href="https://alanbouo.com" className="text-primary-800 dark:text-primary-400 hover:underline">alanbouo.com</a></span>
+                <span>© 2026 <a href="https://alanbouo.com" className="text-primary-800 dark:text-primary-400 hover:underline">alanbouo.com</a></span>
               </div>
               <div className="flex items-center gap-4">
                 <a href="https://alanbouo.com/about" target="_blank" rel="noopener noreferrer" className="hover:text-gray-700">About</a>
                 <a href="https://alanbouo.com/contact" target="_blank" rel="noopener noreferrer" className="hover:text-gray-700">Contact</a>
+                <a href={REPO} target="_blank" rel="noopener noreferrer" className="hover:text-gray-700">GitHub</a>
                 <Link to="/privacy" className="hover:text-gray-700">Privacy Policy</Link>
               </div>
             </div>
@@ -412,11 +483,12 @@ function Login({ setIsAuthenticated, setGuestMode }) {
             <div className="flex items-center gap-2">
               <span className="font-medium text-gray-700">MemoMind</span>
               <span>|</span>
-              <span>© 2025 <a href="https://alanbouo.com" className="text-primary-800 dark:text-primary-400 hover:underline">alanbouo.com</a></span>
+              <span>© 2026 <a href="https://alanbouo.com" className="text-primary-800 dark:text-primary-400 hover:underline">alanbouo.com</a></span>
             </div>
             <div className="flex items-center gap-4">
               <a href="https://alanbouo.com/about" target="_blank" rel="noopener noreferrer" className="hover:text-gray-700">About</a>
               <a href="https://alanbouo.com/contact" target="_blank" rel="noopener noreferrer" className="hover:text-gray-700">Contact</a>
+              <a href={REPO} target="_blank" rel="noopener noreferrer" className="hover:text-gray-700">GitHub</a>
               <Link to="/privacy" className="hover:text-gray-700">Privacy Policy</Link>
             </div>
           </div>

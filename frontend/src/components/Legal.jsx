@@ -267,6 +267,7 @@ function Legal() {
             <div className="flex items-center gap-4">
               <a href="https://alanbouo.com/about" target="_blank" rel="noopener noreferrer" className="hover:text-gray-700">About</a>
               <a href="https://alanbouo.com/contact" target="_blank" rel="noopener noreferrer" className="hover:text-gray-700">Contact</a>
+              <a href="https://github.com/alanbouo/memomind" target="_blank" rel="noopener noreferrer" className="hover:text-gray-700">GitHub</a>
             </div>
           </div>
         </div>

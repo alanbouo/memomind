@@ -1,16 +1,16 @@
 {
   "/": {
     "title": "MemoMind – Chat with Your Voice Memos",
-    "description": "Turn your recordings into searchable transcripts and have AI conversations about what was said. AI-powered transcription with speaker detection.",
+    "description": "Open-source voice memo transcription. Turn your recordings into searchable transcripts, with speaker detection, and chat with AI about what was said. Audio is deleted right after transcription.",
     "h1": "Chat with Your Voice Memos",
-    "lead": "Turn your recordings into searchable transcripts and have AI conversations about what was said.",
+    "lead": "Turn your recordings into searchable transcripts and have AI conversations about what was said. MemoMind is open source (AGPL-3.0).",
     "noindex": false
   },
   "/login": {
     "title": "Log in to MemoMind – Chat with Your Voice Memos",
-    "description": "Turn your recordings into searchable transcripts and have AI conversations about what was said. AI-powered transcription with speaker detection.",
+    "description": "Open-source voice memo transcription. Turn your recordings into searchable transcripts, with speaker detection, and chat with AI about what was said. Audio is deleted right after transcription.",
     "h1": "Chat with Your Voice Memos",
-    "lead": "Turn your recordings into searchable transcripts and have AI conversations about what was said.",
+    "lead": "Turn your recordings into searchable transcripts and have AI conversations about what was said. MemoMind is open source (AGPL-3.0).",
     "noindex": false
   },
   "/privacy": {
