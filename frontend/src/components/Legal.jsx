@@ -3,6 +3,23 @@ import { Link } from 'react-router-dom'
 import { useRouteSeo } from '../utils/seo'
 import { useLocalTranscription } from '../utils/features'
 
+// Informations que seul l'exploitant peut donner. Tant qu'une ligne vaut null, la page
+// n'affiche pas la phrase correspondante : on ne publie rien qu'on n'a pas vérifié.
+// À renseigner avant la fusion, puis à mettre à jour la date « Last updated » ci-dessous.
+const HOSTING = {
+  // Qui exploite MemoMind (ex. 'MemoMind is run by <name>, <status>, based in <country>.')
+  operator: null,
+  // Où sont la base de données et le serveur d'application (ex. 'in France, at <host>')
+  appServer: null,
+  // Où est le serveur de transcription (ex. 'at the operator\'s home in France')
+  transcriptionServer: null,
+  // Garanties pour les envois hors Union européenne, fournisseur par fournisseur
+  // (ex. 'Anthropic: standard contractual clauses and a data processing agreement.')
+  transfers: null,
+  // true seulement si un contrat de sous-traitance est réellement proposé aux organisations
+  dpaOnRequest: false,
+}
+
 function Legal() {
   useRouteSeo('/privacy')
   const local = useLocalTranscription()
@@ -173,6 +190,70 @@ function Legal() {
                 </ul>
                 <p className="text-gray-600">
                   These services process your data according to their respective privacy policies. Audio sent for transcription is subject to AssemblyAI's data handling practices. The mobile app asks for your consent before your audio or text is first sent to an AI service, and you can withdraw it in the app's preferences.
+                </p>
+              </section>
+
+              <section className="mb-8">
+                <h2 className="text-xl font-semibold text-gray-900 mb-3">Hosting and Transfers</h2>
+                <p className="text-gray-600 mb-4">
+                  Who receives what, and when. Nothing is sent to a provider unless the feature in the second column is used.
+                </p>
+                <div className="overflow-x-auto mb-4">
+                  <table className="w-full text-sm text-left text-gray-600 border border-gray-200">
+                    <thead className="bg-gray-50 text-gray-900">
+                      <tr>
+                        <th className="p-3 border-b border-gray-200">Provider</th>
+                        <th className="p-3 border-b border-gray-200">What it receives</th>
+                        <th className="p-3 border-b border-gray-200">When</th>
+                      </tr>
+                    </thead>
+                    <tbody className="align-top">
+                      <tr className="border-b border-gray-200">
+                        <td className="p-3"><strong>Anthropic</strong></td>
+                        <td className="p-3">Transcript text and chat messages. Never audio.</td>
+                        <td className="p-3">AI chat; automatic title, summary and word suggestions (these last three can be turned off in your settings); live assistant.</td>
+                      </tr>
+                      <tr className="border-b border-gray-200">
+                        <td className="p-3"><strong>AssemblyAI</strong></td>
+                        <td className="p-3">The audio of the recording.</td>
+                        <td className="p-3">{local ? 'Only if you turned on the backup option and our transcription server is unavailable.' : 'Every time you transcribe a recording.'}</td>
+                      </tr>
+                      <tr className="border-b border-gray-200">
+                        <td className="p-3"><strong>Resend</strong></td>
+                        <td className="p-3">Your email address.</td>
+                        <td className="p-3">Each time a sign-in code is sent.</td>
+                      </tr>
+                      <tr className="border-b border-gray-200">
+                        <td className="p-3"><strong>Google, Apple</strong></td>
+                        <td className="p-3">Your sign-in request, and they tell us your verified email address.</td>
+                        <td className="p-3">Only if you sign in with them.</td>
+                      </tr>
+                      <tr>
+                        <td className="p-3"><strong>Expo, Apple, Google push</strong></td>
+                        <td className="p-3">Your device token and the notification text, which includes the name of the transcript.</td>
+                        <td className="p-3">Only if you turned notifications on in the mobile app.</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                {HOSTING.operator && <p className="text-gray-600 mb-3">{HOSTING.operator}</p>}
+                {HOSTING.appServer && <p className="text-gray-600 mb-3"><strong>Application and database:</strong> {HOSTING.appServer}</p>}
+                {local && HOSTING.transcriptionServer && <p className="text-gray-600 mb-3"><strong>Transcription server:</strong> {HOSTING.transcriptionServer}</p>}
+                {HOSTING.transfers && <p className="text-gray-600 mb-3"><strong>Transfers outside the European Union:</strong> {HOSTING.transfers}</p>}
+                <h3 className="text-base font-semibold text-gray-900 mt-5 mb-2">People who appear in a recording</h3>
+                <p className="text-gray-600 mb-3">
+                  A recording can contain the voice and the words of other people. If you record them, you are the one who decides
+                  to do so and who should tell them, and obtain their agreement where the law requires it. MemoMind keeps the text
+                  of what they said, and you can delete it at any time (see Your Rights).
+                </p>
+                <h3 className="text-base font-semibold text-gray-900 mt-5 mb-2">Using MemoMind for an organisation</h3>
+                <p className="text-gray-600">
+                  If your organisation asks its people to use MemoMind, the organisation is responsible for that use
+                  and should check that the providers above suit its own data rules.
+                  {HOSTING.dpaOnRequest
+                    ? ' A data processing agreement is available on request: see Contact.'
+                    : ''}
+                  {' '}The code is public, so you can also run your own copy.
                 </p>
               </section>
 
