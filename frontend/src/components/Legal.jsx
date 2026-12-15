@@ -15,7 +15,8 @@ const HOSTING = {
   transcriptionServer: null,
   // Garanties pour les envois hors Union européenne, fournisseur par fournisseur
   // (ex. 'Anthropic: standard contractual clauses and a data processing agreement.')
-  transfers: 'Anthropic, AssemblyAI, Resend, Google, Apple and Expo are companies based in the United States. What we send them (see the table above) is covered only by their own terms: we have not signed separate agreements with them, such as standard contractual clauses or a data processing agreement.',
+  transfers: "Anthropic, AssemblyAI, Resend, Google, Apple and Expo are companies based in the United States. For Anthropic, the data processing addendum that is part of its commercial terms applies: it includes the European Commission's standard contractual clauses, and those terms forbid Anthropic to train its models on what we send. For the other providers we have not signed separate agreements: their own terms apply.",
+
   // true seulement si un contrat de sous-traitance est réellement proposé aux organisations
   dpaOnRequest: false,
 }
