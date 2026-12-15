@@ -12,7 +12,7 @@ const HOSTING = {
   // Où sont la base de données et le serveur d'application (ex. 'in France, at <host>')
   appServer: 'Hosted by Hetzner, in Germany (European Union).',
   // Où est le serveur de transcription (ex. 'at the operator\'s home in France')
-  transcriptionServer: null,
+  transcriptionServer: 'Located in Spain (European Union).',
   // Garanties pour les envois hors Union européenne, fournisseur par fournisseur
   // (ex. 'Anthropic: standard contractual clauses and a data processing agreement.')
   transfers: "Anthropic, AssemblyAI, Resend, Google, Apple and Expo are companies based in the United States. The terms of Anthropic, AssemblyAI and Resend include a data processing agreement with the European Commission's standard contractual clauses; Resend is also certified under the EU-US Data Privacy Framework, and Anthropic's terms forbid it to train its models on what we send. We have not signed a separate agreement with Expo, which delivers the notifications, nor with Google and Apple, which only verify your sign-in.",
