@@ -8,14 +8,14 @@ import { useLocalTranscription } from '../utils/features'
 // À renseigner avant la fusion, puis à mettre à jour la date « Last updated » ci-dessous.
 const HOSTING = {
   // Qui exploite MemoMind (ex. 'MemoMind is run by <name>, <status>, based in <country>.')
-  operator: null,
+  operator: 'MemoMind is run by Alan Bouo, as a sole proprietorship (entreprise individuelle).',
   // Où sont la base de données et le serveur d'application (ex. 'in France, at <host>')
-  appServer: null,
+  appServer: 'Hosted by Hetzner, in Germany (European Union).',
   // Où est le serveur de transcription (ex. 'at the operator\'s home in France')
   transcriptionServer: null,
   // Garanties pour les envois hors Union européenne, fournisseur par fournisseur
   // (ex. 'Anthropic: standard contractual clauses and a data processing agreement.')
-  transfers: null,
+  transfers: 'Anthropic, AssemblyAI, Resend, Google, Apple and Expo are companies based in the United States. What we send them (see the table above) is covered only by their own terms: we have not signed separate agreements with them, such as standard contractual clauses or a data processing agreement.',
   // true seulement si un contrat de sous-traitance est réellement proposé aux organisations
   dpaOnRequest: false,
 }
@@ -53,7 +53,7 @@ function Legal() {
         <div className="max-w-3xl mx-auto">
           <div className="bg-white rounded-xl shadow-sm p-8">
             <h1 className="text-3xl font-bold text-gray-900 mb-2">Privacy Policy</h1>
-            <p className="text-sm text-gray-500 mb-8">Last updated: {local ? 'December 2026' : 'October 2026'}</p>
+            <p className="text-sm text-gray-500 mb-8">Last updated: December 2026</p>
 
             <div className="prose prose-gray max-w-none">
               <section className="mb-8">
